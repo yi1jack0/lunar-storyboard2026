@@ -1,0 +1,1039 @@
+"""
+Character Generator API - Cloud Run Backend
+Flask API for character analysis (Grok Vision) and image generation (Gemini)
+"""
+
+import os
+import json
+import base64
+import random
+import requests
+from pathlib import Path
+from flask import Flask, request, jsonify
+from flask_cors import CORS
+from keywords import KEYWORDS, get_keyword, get_keyword_summary, get_all_keyword_ids
+import session_cache
+from story_templates import STORY_TEMPLATES, get_template, get_template_frames, get_all_templates, get_random_template
+
+# Gemini SDK for story generation
+try:
+    from google import genai
+    from google.genai import types
+    from pydantic import BaseModel, Field
+    from typing import List
+    GENAI_AVAILABLE = True
+except ImportError:
+    GENAI_AVAILABLE = False
+    print("Warning: google-genai not installed. Story generation disabled.")
+
+app = Flask(__name__)
+
+# Configure CORS - allow all origins for now (can restrict later)
+CORS(app, resources={
+    r"/*": {
+        "origins": "*",
+        "methods": ["GET", "POST", "OPTIONS"],
+        "allow_headers": ["Content-Type", "Authorization"]
+    }
+})
+
+# API Configuration - loaded from environment variables
+GROK_API_KEY = os.environ.get('GROK_API_KEY')
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')
+
+GROK_API_URL = "https://api.x.ai/v1/chat/completions"
+GROK_VISION_MODEL = "grok-2-vision-latest"
+GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image-preview:generateContent"
+
+# Base character image for storyboard generation
+BASE_CHARACTER_PATH = Path(__file__).parent / "base_character.jpg"
+
+# Available camera views for storyboard panels
+CAMERA_VIEWS = ["full_body", "half_body", "three_quarter", "face_closeup", "profile"]
+
+@app.route('/health')
+def health():
+    """Health check endpoint for Cloud Run."""
+    return jsonify({'status': 'healthy', 'service': 'character-generator-api'}), 200
+
+
+@app.route('/')
+def index():
+    """Root endpoint with API info."""
+    return jsonify({
+        'name': 'Story Generator API',
+        'version': '2.0.0',
+        'endpoints': {
+            '/health': 'Health check',
+            '/keywords/random': 'GET - Get 7 random keywords',
+            '/keywords/<id>': 'GET - Get keyword with story blocks',
+            '/analyze': 'POST - Analyze image with Grok Vision',
+            '/generate-image': 'POST - Generate image with Gemini',
+            '/generate-story': 'POST - Generate kid-friendly story with Gemini',
+            '/test': 'GET - Test API connectivity'
+        }
+    })
+
+
+@app.route('/keywords/random')
+def get_random_keywords():
+    """Get 7 random unique keywords for selection screen."""
+    count = request.args.get('count', 7, type=int)
+    seed = request.args.get('seed', type=int)
+    count = min(count, len(KEYWORDS))  # Don't exceed total keywords
+    
+    # Use seed if provided for reproducible results
+    if seed is not None:
+        random.seed(seed)
+    
+    random_ids = random.sample(get_all_keyword_ids(), count)
+    keywords = [get_keyword_summary(kid) for kid in random_ids]
+    
+    # Return the seed used (generate new one if not provided)
+    response_seed = seed if seed is not None else random.randint(100000, 999999)
+    
+    return jsonify({'keywords': keywords, 'seed': response_seed})
+
+
+@app.route('/keywords/<keyword_id>')
+def get_keyword_details(keyword_id):
+    """Get a single keyword with 3 random design elements."""
+    seed = request.args.get('seed', type=int)
+    
+    # Use seed if provided for reproducible results
+    if seed is not None:
+        # Combine seed with keyword_id hash for unique but reproducible results
+        random.seed(seed + hash(keyword_id))
+    
+    keyword = get_keyword(keyword_id)
+    
+    if keyword is None:
+        return jsonify({'error': f'Keyword "{keyword_id}" not found'}), 404
+    
+    return jsonify(keyword)
+
+
+@app.route('/templates')
+def list_templates():
+    """Get list of all story templates."""
+    return jsonify({'templates': get_all_templates()})
+
+
+@app.route('/templates/<int:template_id>')
+def get_template_details(template_id):
+    """Get a single template by ID."""
+    template = get_template(template_id)
+    if template is None:
+        return jsonify({'error': f'Template {template_id} not found'}), 404
+    return jsonify(template)
+
+@app.route('/analyze', methods=['POST'])
+def analyze_image():
+    """Analyze an uploaded image using Grok Vision API."""
+    
+    if not GROK_API_KEY:
+        return jsonify({'error': 'GROK_API_KEY not configured'}), 500
+    
+    try:
+        data = request.json
+        base64_image = data.get('image')  # Base64 encoded image
+        media_type = data.get('mediaType', 'image/png')
+        
+        if not base64_image:
+            return jsonify({'error': 'No image provided'}), 400
+        
+        # System prompt for character analysis
+        system_prompt = """You are an expert character design analyst. 
+Your task is to analyze character images and extract detailed, prompt-ready descriptions.
+Focus ONLY on the subject/character - completely ignore any background elements.
+Pay special attention to COLORS - use precise, specific color terms (e.g., 'crimson red', 'platinum blonde', 'emerald green', 'cobalt blue')."""
+
+        # User prompt for extraction
+        user_prompt = """Analyze this character image and provide a detailed description in this exact JSON format.
+IMPORTANT: Focus ONLY on the subject/character. Completely ignore the background - do not describe or mention it.
+Pay close attention to specific COLORS throughout your description.
+
+{
+    "summary": "A concise 1-2 sentence summary of the character (subject only, no background)",
+    "physical": {
+        "hair": "specific color (e.g., 'midnight black', 'honey blonde'), style, length",
+        "eyes": "specific color (e.g., 'amber', 'sapphire blue'), shape, notable features", 
+        "skin": "specific tone (e.g., 'porcelain', 'warm tan', 'deep brown')",
+        "face": "shape, notable features",
+        "body": "build impression"
+    },
+    "outfit": "Detailed description of clothing and accessories with SPECIFIC colors for each item",
+    "artStyle": "The visual style (anime, semi-realistic, etc.)",
+    "uniqueFeatures": "Any distinctive marks, accessories, or features with their colors",
+    "promptDescription": "A single paragraph describing ONLY the character (no background). Combine all key features optimized for image generation. Be VERY specific about ALL colors (use terms like 'cobalt blue', 'rose gold', 'charcoal gray'). Include hair color, eye color, skin tone, outfit colors, and any unique features."
+}
+
+Return ONLY the JSON, no additional text."""
+
+        # Build the request payload
+        payload = {
+            "model": GROK_VISION_MODEL,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": system_prompt
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": f"data:{media_type};base64,{base64_image}"
+                            }
+                        },
+                        {
+                            "type": "text", 
+                            "text": user_prompt
+                        }
+                    ]
+                }
+            ],
+            "temperature": 0.3,
+            "max_tokens": 1500
+        }
+        
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {GROK_API_KEY}"
+        }
+        
+        response = requests.post(GROK_API_URL, headers=headers, json=payload, timeout=60)
+        response.raise_for_status()
+        
+        result = response.json()
+        content = result["choices"][0]["message"]["content"]
+        
+        # Try to parse as JSON
+        try:
+            # Clean up the response - remove markdown code blocks if present
+            cleaned = content.strip()
+            if cleaned.startswith('```'):
+                cleaned = cleaned.split('\n', 1)[1]  # Remove first line
+            if cleaned.endswith('```'):
+                cleaned = cleaned.rsplit('```', 1)[0]
+            cleaned = cleaned.strip()
+            
+            analysis = json.loads(cleaned)
+            return jsonify({'success': True, 'analysis': analysis})
+        except json.JSONDecodeError:
+            # Return raw text if JSON parsing fails
+            return jsonify({'success': True, 'rawAnalysis': content})
+            
+    except requests.exceptions.RequestException as e:
+        error_msg = str(e)
+        if hasattr(e, 'response') and e.response is not None:
+            error_msg = e.response.text
+        return jsonify({'error': f'API Error: {error_msg}'}), 500
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/generate-image', methods=['POST'])
+def generate_image():
+    """Generate images using Gemini Image API."""
+    
+    if not GEMINI_API_KEY:
+        return jsonify({'error': 'GEMINI_API_KEY not configured'}), 500
+    
+    try:
+        data = request.json
+        prompt = data.get('prompt')
+        reference_image = data.get('referenceImage')  # Base64 encoded
+        media_type = data.get('mediaType', 'image/png')
+        aspect_ratio = data.get('aspectRatio', '9:16')
+        image_size = data.get('imageSize', '2K')
+        copies = data.get('copies', 2)
+        
+        if not prompt:
+            return jsonify({'error': 'No prompt provided'}), 400
+        
+        generated_images = []
+        
+        # Generate requested number of copies
+        for i in range(copies):
+            # Build parts - reference image first, then prompt
+            parts = []
+            
+            if reference_image:
+                parts.append({
+                    "inline_data": {
+                        "mime_type": media_type,
+                        "data": reference_image
+                    }
+                })
+            
+            parts.append({"text": prompt})
+            
+            payload = {
+                "contents": [{
+                    "parts": parts
+                }],
+                "generationConfig": {
+                    "responseModalities": ["TEXT", "IMAGE"],
+                    "imageConfig": {
+                        "aspectRatio": aspect_ratio,
+                        "imageSize": image_size
+                    }
+                }
+            }
+            
+            headers = {
+                "Content-Type": "application/json",
+                "x-goog-api-key": GEMINI_API_KEY
+            }
+            
+            response = requests.post(GEMINI_API_URL, headers=headers, json=payload, timeout=120)
+            response.raise_for_status()
+            
+            result = response.json()
+            
+            # Extract image from response
+            if 'candidates' in result and len(result['candidates']) > 0:
+                candidate = result['candidates'][0]
+                if 'content' in candidate and 'parts' in candidate['content']:
+                    for part in candidate['content']['parts']:
+                        if 'inlineData' in part:
+                            image_data = part['inlineData']['data']
+                            mime = part['inlineData'].get('mimeType', 'image/png')
+                            generated_images.append({
+                                'data': image_data,
+                                'mimeType': mime,
+                                'index': i + 1
+                            })
+                            break
+        
+        return jsonify({
+            'success': True,
+            'images': generated_images,
+            'count': len(generated_images)
+        })
+            
+    except requests.exceptions.RequestException as e:
+        error_msg = str(e)
+        if hasattr(e, 'response') and e.response is not None:
+            error_msg = e.response.text
+        return jsonify({'error': f'Gemini API Error: {error_msg}'}), 500
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/test', methods=['GET'])
+def test_api():
+    """Test if the Grok API is working."""
+    
+    if not GROK_API_KEY:
+        return jsonify({'status': 'error', 'message': 'GROK_API_KEY not configured'}), 500
+    
+    try:
+        payload = {
+            "model": "grok-2-latest",
+            "messages": [
+                {"role": "user", "content": "Say 'API working' and nothing else."}
+            ],
+            "temperature": 0
+        }
+        
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {GROK_API_KEY}"
+        }
+        
+        response = requests.post(GROK_API_URL, headers=headers, json=payload, timeout=30)
+        response.raise_for_status()
+        
+        return jsonify({'status': 'ok', 'message': 'Grok API is working!'})
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+
+# Pydantic model for story response
+if GENAI_AVAILABLE:
+    class StoryFrame(BaseModel):
+        panel_number: int = Field(description="The frame number (1, 2, 3, etc.)")
+        scene: str = Field(description="The original story block/scene")
+        story_text: str = Field(description="The kid-friendly story narration for this frame (1-2 sentences)")
+
+    class StoryResponse(BaseModel):
+        title: str = Field(description="A fun, catchy title for the story")
+        frames: List[StoryFrame] = Field(description="The story frames in order")
+
+
+@app.route('/generate-story', methods=['POST'])
+def generate_story():
+    """Generate a kid-friendly story from storyboards using Gemini."""
+    
+    if not GENAI_AVAILABLE:
+        return jsonify({'error': 'google-genai SDK not installed'}), 500
+    
+    if not GEMINI_API_KEY:
+        return jsonify({'error': 'GEMINI_API_KEY not configured'}), 500
+    
+    try:
+        data = request.json
+        storyboards = data.get('storyboards', [])  # List of {keyword, icon, story} objects
+        panel_count = data.get('panelCount', len(storyboards))
+        character = data.get('character', 'A cheerful child')  # Character description
+        
+        if not storyboards:
+            return jsonify({'error': 'No storyboards provided'}), 400
+        
+        # Build the scene descriptions
+        scenes = [f"{s.get('icon', '')} {s.get('story', '')}" for s in storyboards[:panel_count]]
+        scenes_text = "\n".join([f"{i+1}. {scene}" for i, scene in enumerate(scenes)])
+        
+        prompt = f"""Create a {panel_count}-frame children's picture book story.
+
+Character: {character}
+
+Scenes to use (in order):
+{scenes_text}
+
+Requirements:
+- Make it HAPPY, POSITIVE, and FUNNY
+- Kid-friendly language (ages 4-8)
+- Each frame should be 1-2 short, simple sentences
+- Add humor and joy to each scene
+- Create a fun, catchy title
+- The story should flow naturally from frame to frame
+
+Return a JSON object with a title and frames array."""
+
+        # Initialize Gemini client
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        
+        # Generate story with structured output
+        response = client.models.generate_content(
+            model="gemini-3-flash-preview",
+            contents=prompt,
+            config={
+                "response_mime_type": "application/json",
+                "response_json_schema": StoryResponse.model_json_schema(),
+            }
+        )
+        
+        # Parse and validate response
+        story_result = StoryResponse.model_validate_json(response.text)
+        
+        return jsonify({
+            'success': True,
+            'title': story_result.title,
+            'panels': [
+                {
+                    'panelNumber': f.panel_number,
+                    'scene': f.scene,
+                    'storyText': f.story_text,
+                    'icon': storyboards[f.panel_number - 1].get('icon', '') if f.panel_number <= len(storyboards) else ''
+                }
+                for f in story_result.frames
+            ]
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'error': str(e),
+            'type': type(e).__name__
+        }), 500
+
+
+# ==========================================
+# STORYBOARD GENERATION ENDPOINTS
+# ==========================================
+
+def load_base_character_image():
+    """Load and return base character image as base64."""
+    if not BASE_CHARACTER_PATH.exists():
+        raise FileNotFoundError(f"Base character image not found at {BASE_CHARACTER_PATH}")
+    
+    with open(BASE_CHARACTER_PATH, 'rb') as f:
+        return base64.b64encode(f.read()).decode('utf-8')
+
+
+def get_design_elements_for_keywords(keywords: dict, seed: int = None) -> list:
+    """
+    Get random design elements based on keyword selections.
+    
+    Args:
+        keywords: Dict of keyword_id -> click_count
+        seed: Optional seed for reproducible randomness
+    
+    Returns:
+        List of design element strings
+    """
+    if seed is not None:
+        random.seed(seed)
+    
+    design_elements = []
+    for keyword_id, count in keywords.items():
+        kw_data = KEYWORDS.get(keyword_id)
+        if kw_data and count > 0:
+            # Get 'count' design elements from this keyword
+            available = kw_data.get('designElements', [])
+            selected = random.sample(available, min(count, len(available)))
+            design_elements.extend(selected)
+    
+    return design_elements
+
+
+def get_story_blocks_for_keywords(keywords: dict, seed: int = None) -> list:
+    """
+    Get random story blocks based on keyword selections.
+    
+    Args:
+        keywords: Dict of keyword_id -> click_count
+        seed: Optional seed for reproducible randomness
+    
+    Returns:
+        List of {keyword, icon, story} dicts
+    """
+    if seed is not None:
+        random.seed(seed)
+    
+    story_blocks = []
+    for keyword_id, count in keywords.items():
+        kw_data = KEYWORDS.get(keyword_id)
+        if kw_data and count > 0:
+            available = kw_data.get('storyBlocks', [])
+            selected = random.sample(available, min(count, len(available)))
+            for story in selected:
+                story_blocks.append({
+                    'keyword': kw_data['name'],
+                    'icon': kw_data['icon'],
+                    'story': story
+                })
+    
+    # Shuffle the final order
+    random.shuffle(story_blocks)
+    return story_blocks
+
+
+# Pydantic models for Grok AI response
+class PanelPlan(BaseModel):
+    panel_number: int
+    view: str
+    scene_description: str
+    mood: str
+    reason: str
+
+class StoryboardPlan(BaseModel):
+    unique_views: list[str]
+    frames: list[PanelPlan]
+
+
+def analyze_story_with_grok(template_name: str, template_theme: str, story_blocks: list, panel_count: int) -> dict:
+    """
+    Use Grok AI to analyze story context and determine:
+    1. Which unique camera views are required
+    2. Detailed scene descriptions for each frame
+    3. Mood and composition for each frame
+    
+    Args:
+        template_name: Name of the selected story template
+        template_theme: Theme description of the template
+        story_blocks: List of {keyword, icon, story} dicts
+        panel_count: Number of panels to generate
+    
+    Returns:
+        dict with 'unique_views' list and 'panels' list with view assignments
+    """
+    if not GROK_API_KEY:
+        print("GROK_API_KEY not configured, using fallback view selection")
+        return _fallback_view_selection(story_blocks)
+    
+    # Build context from story blocks
+    activities = "\n".join([
+        f"Frame {i+1}: {sb['icon']} {sb['story']}"
+        for i, sb in enumerate(story_blocks[:panel_count])
+    ])
+    
+    prompt = f"""You are a children's storybook illustrator planning camera shots for a {panel_count}-PANEL picture book.
+
+IMPORTANT: This story has exactly {panel_count} panels/frames. Plan your narrative accordingly:
+- Panel 1: Introduction/Setup
+- {'Panel 2: Development' if panel_count >= 2 else ''}
+{'- Panel 3: Rising action' if panel_count >= 3 else ''}
+{'- Panel 4: Climax or turning point' if panel_count >= 4 else ''}
+{'- Panel 5: Resolution begins' if panel_count >= 5 else ''}
+{'- Panel 6: Conclusion/Happy ending' if panel_count >= 6 else ''}
+- Final Panel: Always end with a happy, satisfying conclusion
+
+Story Template: {template_name}
+Theme: {template_theme}
+
+The story shows a child character doing these activities across {panel_count} panels:
+{activities}
+
+Available camera views:
+- full_body: Shows entire character head to toe. Best for: running, jumping, dancing, walking, activities showing full movement
+- half_body: Waist up view. Best for: eating, reading, cooking, crafting, activities focused on hands/upper body
+- three_quarter: Shows 3/4 of body. Best for: conversations, playing games, versatile scenes
+- face_closeup: Focus on face only. Best for: emotions, reactions, discovering something, tasting food, blowing candles
+- profile: Side view of character. Best for: looking at something in distance, thoughtful moments, watching sunset
+
+TASK: Plan camera shots for all {panel_count} panels:
+1. List the unique camera views needed (only list each view ONCE even if used multiple times)
+2. For each of the {panel_count} panels: the best camera view based on the ACTION, a child-friendly scene description, and the mood
+
+Think carefully about what would LOOK BEST visually for each action. For example:
+- "Eating dumplings" → half_body or face_closeup (we need to see hands and face, not legs)
+- "Running through garden" → full_body (need to see running motion)
+- "Blowing birthday candles" → face_closeup (focus on the magical moment)
+
+Return your response as JSON with this exact structure (you MUST have exactly {panel_count} frames in the array):
+{{
+  "unique_views": ["view1", "view2", ...],
+  "panels": [
+    {{
+      "panel_number": 1,
+      "view": "the_best_view",
+      "scene_description": "A cheerful child doing X with Y...",
+      "mood": "joyful excitement",
+      "reason": "Why this view works for this action"
+    }}
+  ]
+}}"""
+
+    try:
+        response = requests.post(
+            GROK_API_URL,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {GROK_API_KEY}"
+            },
+            json={
+                "messages": [
+                    {"role": "system", "content": "You are an expert children's book illustrator who chooses camera angles that best capture the action in each scene. Always respond with valid JSON."},
+                    {"role": "user", "content": prompt}
+                ],
+                "model": "grok-4-1-fast-reasoning",
+                "temperature": 0.3,
+                "response_format": {"type": "json_object"}
+            },
+            timeout=60
+        )
+        
+        if response.status_code != 200:
+            print(f"Grok API error: {response.status_code} - {response.text}")
+            return _fallback_view_selection(story_blocks)
+        
+        result = response.json()
+        content = result.get('choices', [{}])[0].get('message', {}).get('content', '')
+        
+        # Parse the JSON response
+        import json
+        plan = json.loads(content)
+        
+        # Validate the response structure
+        if 'unique_views' not in plan or 'panels' not in plan:
+            print("Grok response missing required fields, using fallback")
+            return _fallback_view_selection(story_blocks)
+        
+        # Validate views are valid
+        valid_views = set(CAMERA_VIEWS)
+        plan['unique_views'] = [v for v in plan['unique_views'] if v in valid_views]
+        
+        for frame in plan['panels']:
+            if frame.get('view') not in valid_views:
+                frame['view'] = 'half_body'  # Safe default
+        
+        print(f"Grok determined {len(plan['unique_views'])} unique views: {plan['unique_views']}")
+        return plan
+        
+    except Exception as e:
+        print(f"Grok analysis failed: {e}, using fallback")
+        return _fallback_view_selection(story_blocks)
+
+
+def _fallback_view_selection(story_blocks: list) -> dict:
+    """Fallback view selection when Grok API is unavailable."""
+    # Simple rule-based fallback
+    views = []
+    for i, sb in enumerate(story_blocks):
+        story_lower = sb.get('story', '').lower()
+        
+        # Basic keyword matching for view selection
+        if any(word in story_lower for word in ['run', 'jump', 'dance', 'walk', 'play', 'chase']):
+            view = 'full_body'
+        elif any(word in story_lower for word in ['eat', 'cook', 'make', 'craft', 'read', 'hold']):
+            view = 'half_body'
+        elif any(word in story_lower for word in ['smile', 'laugh', 'cry', 'blow', 'taste', 'kiss']):
+            view = 'face_closeup'
+        elif any(word in story_lower for word in ['look', 'watch', 'gaze', 'dream']):
+            view = 'profile'
+        else:
+            view = 'three_quarter'
+        
+        views.append({
+            'panel_number': i + 1,
+            'view': view,
+            'scene_description': sb.get('story', ''),
+            'mood': 'joyful',
+            'reason': 'rule-based fallback'
+        })
+    
+    unique_views = list(set(v['view'] for v in views))
+    
+    return {
+        'unique_views': unique_views,
+        'panels': views
+    }
+
+
+def generate_single_image_with_gemini(prompt: str, reference_image_b64: str = None, reference_images: dict = None, aspect_ratio: str = "1:1", resolution: str = "2K") -> str:
+    """
+    Generate a single image using Gemini SDK.
+    
+    Args:
+        prompt: Text prompt for generation
+        reference_image_b64: Single base64-encoded reference image (legacy support)
+        reference_images: Dict of {view_name: base64_image} for multiple references
+        aspect_ratio: Image aspect ratio (default "1:1")
+        resolution: Image resolution (default "2K")
+    
+    Returns:
+        Base64-encoded image data
+    """
+    if not GENAI_AVAILABLE:
+        raise Exception("google-genai SDK not available")
+    
+    client = genai.Client(api_key=GEMINI_API_KEY)
+    
+    import io
+    from PIL import Image
+    
+    # Build contents array
+    contents = []
+    
+    # Add multiple reference images if provided
+    if reference_images:
+        for view_name, img_b64 in reference_images.items():
+            image_bytes = base64.b64decode(img_b64)
+            pil_image = Image.open(io.BytesIO(image_bytes))
+            contents.append(pil_image)
+    # Fallback to single reference image
+    elif reference_image_b64:
+        image_bytes = base64.b64decode(reference_image_b64)
+        pil_image = Image.open(io.BytesIO(image_bytes))
+        contents.append(pil_image)
+    
+    # Add prompt after images
+    contents.append(prompt)
+    
+    # Generate with SDK
+    response = client.models.generate_content(
+        model="gemini-3-pro-image-preview",
+        contents=contents,
+        config=types.GenerateContentConfig(
+            response_modalities=['TEXT', 'IMAGE'],
+            image_config=types.ImageConfig(
+                aspect_ratio=aspect_ratio,
+                image_size=resolution
+            ),
+        )
+    )
+    
+    # Extract image from response
+    for part in response.parts:
+        if hasattr(part, 'inline_data') and part.inline_data:
+            return part.inline_data.data
+        elif hasattr(part, 'as_image'):
+            img = part.as_image()
+            if img:
+                # Convert PIL Image back to base64
+                buffer = io.BytesIO()
+                img.save(buffer, format='PNG')
+                return base64.b64encode(buffer.getvalue()).decode('utf-8')
+    
+    raise Exception("No image generated in response")
+
+
+@app.route('/generate-storyboard', methods=['POST'])
+def generate_storyboard():
+    """
+    Generate a complete storyboard from keywords and a story template.
+    
+    Pipeline:
+    1. Select story template (random or specified)
+    2. Get story blocks from keywords
+    3. Use Grok AI to analyze activities and determine unique views + scene descriptions
+    4. Generate reference images ONLY for unique views (optimized)
+    5. Generate final storyboard images with AI-enhanced scene descriptions
+    """
+    
+    if not GEMINI_API_KEY:
+        return jsonify({'error': 'GEMINI_API_KEY not configured'}), 500
+    
+    try:
+        data = request.json
+        panel_count = data.get('panelCount', 2)
+        keywords = data.get('keywords', {})  # {keyword_id: count}
+        template_id = data.get('templateId')  # Optional - uses random if not provided
+        seed = data.get('seed')
+        use_grok = data.get('useGrokAI', True)  # Can disable Grok for testing
+        
+        # Validate
+        if not keywords:
+            return jsonify({'error': 'No keywords provided'}), 400
+        
+        total_clicks = sum(keywords.values())
+        if total_clicks != panel_count:
+            return jsonify({'error': f'Keyword clicks ({total_clicks}) must equal panel count ({panel_count})'}), 400
+        
+        if panel_count < 2 or panel_count > 6:
+            return jsonify({'error': 'Frame count must be between 2 and 6'}), 400
+        
+        # Get template
+        if template_id:
+            template = get_template(template_id)
+            if not template:
+                return jsonify({'error': f'Template {template_id} not found'}), 400
+        else:
+            template = get_random_template()
+        
+        # Load base character
+        base_image_b64 = load_base_character_image()
+        
+        # Get design elements and story blocks
+        design_elements = get_design_elements_for_keywords(keywords, seed)
+        story_blocks = get_story_blocks_for_keywords(keywords, seed)[:panel_count]
+        
+        # Build design prompt
+        design_prompt = f"""Add the following design elements to this character as clothing and accessories:
+{', '.join(design_elements)}
+
+Do not change any other elements of the image. Keep the character's face, hair color (silver/platinum), skin tone, body proportions, and all other features exactly the same."""
+
+        # Use Grok AI to analyze story and determine views
+        if use_grok:
+            grok_plan = analyze_story_with_grok(
+                template_name=template['name'],
+                template_theme=template['theme'],
+                story_blocks=story_blocks,
+                panel_count=panel_count
+            )
+        else:
+            # Fallback to template-based views
+            panel_specs = get_template_frames(template['template_id'], panel_count)
+            grok_plan = {
+                'unique_views': list(set(f['view'] for f in panel_specs)),
+                'panels': [
+                    {
+                        'panel_number': i + 1,
+                        'view': f['view'],
+                        'scene_description': f['description'].replace(f"[{f['slot']}]", story_blocks[i]['story'] if i < len(story_blocks) else ''),
+                        'mood': f['mood'],
+                        'reason': 'template-based'
+                    }
+                    for i, f in enumerate(panel_specs)
+                ]
+            }
+        
+        unique_views = grok_plan['unique_views']
+        panel_plans = grok_plan['panels']
+        
+        # Stage 1: Generate reference images ONLY for unique views (optimized!)
+        reference_images_by_view = {}
+        for view in unique_views:
+            view_prompt = f"""{design_prompt}
+
+Generate this character in a {view.replace('_', ' ')} camera angle.
+Clean background, studio lighting, high quality render.
+Kid-friendly illustration style, soft colors, warm and friendly expression."""
+
+            try:
+                ref_image = generate_single_image_with_gemini(view_prompt, base_image_b64)
+                reference_images_by_view[view] = ref_image
+                print(f"✓ Generated reference image for view: {view}")
+            except Exception as e:
+                print(f"Reference image for {view} failed: {e}")
+                reference_images_by_view[view] = base_image_b64  # Fallback
+        
+        print(f"Stage 1 complete: Generated {len(reference_images_by_view)} unique reference images")
+        
+        # Create session for Generate Again functionality
+        session_id = session_cache.create_session(
+            reference_images=list(reference_images_by_view.values()),
+            design_prompt=design_prompt,
+            keywords=keywords,
+            panel_count=panel_count,
+            view_assignments=[{'view': f['view'], 'panel_number': f['panel_number']} for f in panel_plans]
+        )
+        
+        # Store the view mapping in session metadata for regeneration
+        session_cache.update_session_metadata(session_id, {
+            'reference_images_by_view': reference_images_by_view,
+            'panel_plans': panel_plans,
+            'template': template
+        })
+        
+        # Stage 2: Generate final storyboard images using Grok's scene descriptions
+        storyboard_images = []
+        for i, panel_plan in enumerate(panel_plans):
+            story_block = story_blocks[i] if i < len(story_blocks) else story_blocks[-1]
+            view = panel_plan['view']
+            
+            # We now pass ALL reference images to give Gemini full context of the character
+            # The prompt specifically asks to use the correct view
+            
+            scene_prompt = f"""Generate this scene using the character from the provided reference images.
+You have been provided with reference images of the character in different angles.
+For this specific image, you MUST use the '{view.replace('_', ' ')}' angle.
+Refer to the "{view}" reference image primarily, but use others for consistent details (hair, clothing).
+
+Scene: {panel_plan['scene_description']}
+Mood: {panel_plan['mood']}
+
+Setting: Lunar New Year celebration, vibrant colors, festive atmosphere.
+Quality: 4K cinematic photography, detailed environment, warm lighting.
+Kid-friendly illustration style, soft and appealing.
+Preserve character appearance exactly from reference images."""
+
+            try:
+                # Pass the full dictionary of reference images
+                final_image = generate_single_image_with_gemini(
+                    prompt=scene_prompt, 
+                    reference_images=reference_images_by_view
+                )
+                
+                storyboard_images.append({
+                    'panel': i + 1,
+                    'image': final_image,
+                    'mimeType': 'image/png',
+                    'scene': panel_plan['scene_description'],
+                    'keyword': story_block['keyword'],
+                    'view': view,
+                    'mood': panel_plan['mood'],
+                    'reason': panel_plan.get('reason', '')
+                })
+                print(f"✓ Generated storyboard panel {i+1}/{panel_count}")
+            except Exception as e:
+                print(f"Storyboard image {i+1} failed: {e}")
+                storyboard_images.append({
+                    'panel': i + 1,
+                    'image': None,
+                    'error': str(e),
+                    'scene': panel_plan['scene_description'],
+                    'keyword': story_block['keyword'],
+                    'view': view,
+                    'mood': panel_plan['mood']
+                })
+        
+        return jsonify({
+            'success': True,
+            'sessionId': session_id,
+            'storyboardImages': storyboard_images,
+            'panelCount': panel_count,
+            'storyBlocks': story_blocks,
+            'template': {
+                'id': template['template_id'],
+                'name': template['name'],
+                'theme': template['theme']
+            },
+            'grokAnalysis': {
+                'uniqueViews': unique_views,
+                'viewCount': len(unique_views),
+                'framePlans': panel_plans
+            }
+        })
+        
+    except FileNotFoundError as e:
+        return jsonify({'error': str(e)}), 500
+    except Exception as e:
+        return jsonify({'error': str(e), 'type': type(e).__name__}), 500
+
+
+@app.route('/generate-again', methods=['POST'])
+def generate_again():
+    """
+    Regenerate storyboard using cached Stage 1 reference images.
+    Only runs Stage 2 with new random story blocks.
+    """
+    
+    if not GEMINI_API_KEY:
+        return jsonify({'error': 'GEMINI_API_KEY not configured'}), 500
+    
+    try:
+        data = request.json
+        session_id = data.get('sessionId')
+        
+        if not session_id:
+            return jsonify({'error': 'No sessionId provided'}), 400
+        
+        # Retrieve cached session
+        session = session_cache.get_session(session_id)
+        if session is None:
+            return jsonify({'error': 'Session expired or not found. Please start over.'}), 404
+        
+        # Get new story blocks with new random seed
+        new_seed = random.randint(100000, 999999)
+        story_blocks = get_story_blocks_for_keywords(session['keywords'], new_seed)[:session['panel_count']]
+        
+        # Stage 2 only: Generate final storyboard images with cached references
+        storyboard_images = []
+        reference_images = session['reference_images']
+        
+        for i, story_block in enumerate(story_blocks):
+            ref_image_b64 = reference_images[i] if i < len(reference_images) else reference_images[0]
+            
+            scene_prompt = f"""Generate this scene with the character from the reference image.
+Keep all character details exactly as shown including face, clothing, and accessories.
+
+Scene: {story_block['icon']} {story_block['story']}
+
+Setting: Lunar New Year celebration, vibrant colors, festive atmosphere.
+Quality: 4K cinematic photography, detailed environment, warm lighting.
+Preserve character appearance exactly from reference image."""
+
+            try:
+                final_image = generate_single_image_with_gemini(scene_prompt, ref_image_b64)
+                storyboard_images.append({
+                    'panel': i + 1,
+                    'image': final_image,
+                    'mimeType': 'image/png',
+                    'scene': f"{story_block['icon']} {story_block['story']}",
+                    'keyword': story_block['keyword']
+                })
+            except Exception as e:
+                print(f"Storyboard image {i+1} failed: {e}")
+                storyboard_images.append({
+                    'panel': i + 1,
+                    'image': None,
+                    'error': str(e),
+                    'scene': f"{story_block['icon']} {story_block['story']}",
+                    'keyword': story_block['keyword']
+                })
+        
+        return jsonify({
+            'success': True,
+            'sessionId': session_id,
+            'storyboardImages': storyboard_images,
+            'panelCount': session['panel_count'],
+            'storyBlocks': story_blocks,
+            'regenerated': True
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e), 'type': type(e).__name__}), 500
+
+
+if __name__ == '__main__':
+    # Local development
+    port = int(os.environ.get('PORT', 8080))
+    print("=" * 50)
+    print("🚀 Storyboard Generator API - Local Development")
+    print("=" * 50)
+    print(f"\n🌐 Running on: http://localhost:{port}")
+    print("\n📋 Endpoints:")
+    print("   GET  /health              - Health check")
+    print("   GET  /keywords/random     - Get random keywords")
+    print("   POST /generate-storyboard - Generate full storyboard (Stage 1+2)")
+    print("   POST /generate-again      - Regenerate with cached refs (Stage 2)")
+    print("   POST /generate-image      - Generate single image")
+    print("\n💡 Press Ctrl+C to stop\n")
+    app.run(debug=True, host='0.0.0.0', port=port)
+

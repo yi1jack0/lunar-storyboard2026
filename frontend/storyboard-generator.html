@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lunar New Year Storyboard Generator</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-cream: #FDF8F3;
+            --bg-card: #FFFFFF;
+            --bg-selected: #FFF8E7;
+            --text-dark: #2D1810;
+            --text-muted: #8B7355;
+            --red-primary: #E53935;
+            --red-dark: #C62828;
+            --red-light: #FFEBEE;
+            --gold: #FFD700;
+            --gold-dark: #D4A400;
+            --border-light: #E8DDD4;
+            --shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            --shadow-hover: 0 8px 30px rgba(0, 0, 0, 0.12);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background: var(--bg-cream);
+            color: var(--text-dark);
+            min-height: 100vh;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        /* Decorative Elements */
+        .decoration {
+            position: absolute;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .lantern-left {
+            top: 0;
+            left: 20px;
+            font-size: 3rem;
+        }
+
+        .lantern-right {
+            top: 0;
+            right: 20px;
+            font-size: 3rem;
+        }
+
+        .cloud-1 {
+            top: 60px;
+            right: 80px;
+            font-size: 2rem;
+            opacity: 0.6;
+        }
+
+        .cloud-2 {
+            top: 100px;
+            left: 60px;
+            font-size: 1.5rem;
+            opacity: 0.5;
+        }
+
+        .container {
+            max-width: 480px;
+            margin: 0 auto;
+            padding: 1rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            padding: 1.5rem 0;
+        }
+
+        .fu-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 50px;
+            height: 50px;
+            background: linear-gradient(135deg, var(--red-primary), var(--red-dark));
+            border-radius: 8px;
+            font-size: 1.8rem;
+            margin-bottom: 0.5rem;
+            box-shadow: 0 4px 15px rgba(229, 57, 53, 0.3);
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            font-weight: 800;
+            color: var(--red-primary);
+            margin-bottom: 0.3rem;
+            line-height: 1.2;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            line-height: 1.4;
+        }
+
+        /* Keyword Grid */
+        .keywords-section {
+            margin: 1.5rem 0;
+        }
+
+        .keywords-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.75rem;
+        }
+
+        .keyword-card {
+            background: var(--bg-card);
+            border-radius: 16px;
+            padding: 0.5rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: 2px solid transparent;
+            position: relative;
+            box-shadow: var(--shadow);
+        }
+
+        .keyword-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-hover);
+        }
+
+        .keyword-card.selected {
+            background: var(--bg-selected);
+            border-color: var(--gold);
+        }
+
+        .keyword-image {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #FFF5E6, #FFE4C4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            margin-bottom: 0.3rem;
+        }
+
+        .keyword-name {
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: var(--text-dark);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .keyword-badge {
+            position: absolute;
+            top: -6px;
+            right: -6px;
+            width: 24px;
+            height: 24px;
+            background: var(--red-primary);
+            border-radius: 50%;
+            color: white;
+            font-size: 0.75rem;
+            font-weight: 700;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 8px rgba(229, 57, 53, 0.4);
+        }
+
+        .keyword-card.selected .keyword-badge {
+            display: flex;
+        }
+
+        /* Error Modal */
+        .error-modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: linear-gradient(135deg, var(--red-primary), var(--red-dark));
+            color: white;
+            padding: 1.5rem 2rem;
+            border-radius: 24px;
+            text-align: center;
+            z-index: 1000;
+            max-width: 90%;
+            box-shadow: 0 10px 40px rgba(229, 57, 53, 0.4);
+        }
+
+        .error-modal.show {
+            display: block;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translate(-50%, -40%);
+            }
+
+            to {
+                opacity: 1;
+                transform: translate(-50%, -50%);
+            }
+        }
+
+        .error-icon {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .error-text {
+            font-size: 1rem;
+            font-weight: 600;
+        }
+
+        .error-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.3);
+            z-index: 999;
+        }
+
+        .error-overlay.show {
+            display: block;
+        }
+
+        /* Selection Panel */
+        .selection-panel {
+            background: var(--bg-card);
+            border-radius: 16px;
+            padding: 1rem;
+            margin: 1rem 0;
+            box-shadow: var(--shadow);
+        }
+
+        .selection-header {
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-bottom: 0.75rem;
+            color: var(--text-dark);
+        }
+
+        .selection-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .selection-icon {
+            font-size: 1.2rem;
+        }
+
+        .selection-bar {
+            flex: 1;
+            height: 8px;
+            background: #E0E0E0;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .selection-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #FF7043, #FF5722);
+            border-radius: 4px;
+            transition: width 0.3s ease;
+        }
+
+        .selection-status {
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            font-size: 0.8rem;
+            color: #4CAF50;
+            margin-top: 0.5rem;
+        }
+
+        .selection-status.incomplete {
+            color: var(--text-muted);
+        }
+
+        /* Panel Count Selector */
+        .panel-selector {
+            background: var(--bg-selected);
+            border-radius: 16px;
+            padding: 1rem;
+            margin: 1rem 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 1rem;
+        }
+
+        .panel-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-dark);
+        }
+
+        .panel-stepper {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .stepper-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 2px solid var(--border-light);
+            background: white;
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .stepper-btn:hover:not(:disabled) {
+            border-color: var(--red-primary);
+            color: var(--red-primary);
+        }
+
+        .stepper-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .panel-count {
+            font-size: 2.5rem;
+            font-weight: 800;
+            color: var(--text-dark);
+            min-width: 50px;
+            text-align: center;
+        }
+
+        /* Generate Button */
+        .generate-btn {
+            width: 100%;
+            padding: 1rem 2rem;
+            background: linear-gradient(135deg, var(--red-primary), var(--red-dark));
+            border: none;
+            border-radius: 50px;
+            color: white;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            transition: all 0.2s;
+            box-shadow: 0 4px 20px rgba(229, 57, 53, 0.3);
+            margin: 1.5rem 0;
+        }
+
+        .generate-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 25px rgba(229, 57, 53, 0.4);
+        }
+
+        .generate-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .generate-btn .sparkle {
+            font-size: 1.1rem;
+        }
+
+        /* Loading State */
+        .generate-btn.loading {
+            pointer-events: none;
+        }
+
+        .generate-btn.loading::after {
+            content: '';
+            width: 20px;
+            height: 20px;
+            border: 2px solid white;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-left: 0.5rem;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* Footer */
+        footer {
+            text-align: center;
+            padding: 1.5rem;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+
+        /* Storyboard Results */
+        .results-section {
+            display: none;
+            margin-top: 1.5rem;
+        }
+
+        .results-section.show {
+            display: block;
+        }
+
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .results-title {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--text-dark);
+        }
+
+        .results-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+        }
+
+        .result-panel {
+            background: white;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: var(--shadow);
+        }
+
+        .result-image {
+            width: 100%;
+            aspect-ratio: 1;
+            object-fit: cover;
+            background: linear-gradient(135deg, #FFF5E6, #FFE4C4);
+        }
+
+        .result-caption {
+            padding: 0.75rem;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .result-panel-number {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 20px;
+            height: 20px;
+            background: var(--red-primary);
+            color: white;
+            border-radius: 50%;
+            font-size: 0.7rem;
+            font-weight: 700;
+            margin-right: 0.3rem;
+        }
+
+        /* Action Buttons */
+        .action-buttons {
+            display: flex;
+            gap: 0.75rem;
+            margin-top: 1rem;
+        }
+
+        .action-btn {
+            flex: 1;
+            padding: 0.75rem;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .action-btn.secondary {
+            background: white;
+            border: 2px solid var(--border-light);
+            color: var(--text-dark);
+        }
+
+        .action-btn.secondary:hover {
+            border-color: var(--red-primary);
+            color: var(--red-primary);
+        }
+
+        .action-btn.primary {
+            background: linear-gradient(135deg, var(--red-primary), var(--red-dark));
+            border: none;
+            color: white;
+        }
+
+        /* Responsive */
+        @media (max-width: 400px) {
+            .keywords-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+
+            h1 {
+                font-size: 1.5rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Decorative Elements -->
+    <div class="decoration lantern-left">🏮</div>
+    <div class="decoration lantern-right">🏮</div>
+    <div class="decoration cloud-1">☁️</div>
+    <div class="decoration cloud-2">☁️</div>
+
+    <!-- Error Modal -->
+    <div class="error-overlay" id="errorOverlay" onclick="hideError()"></div>
+    <div class="error-modal" id="errorModal">
+        <div class="error-icon">⚠️</div>
+        <div class="error-text" id="errorText">Something went wrong</div>
+    </div>
+
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <div class="fu-icon">福</div>
+            <h1>Lunar New Year<br>Storyboard</h1>
+            <p class="subtitle">magical AI-generated storyboards<br>featuring festive celebrations</p>
+        </header>
+
+        <!-- Keywords Grid -->
+        <section class="keywords-section">
+            <div class="keywords-grid" id="keywordsGrid">
+                <!-- Filled dynamically -->
+            </div>
+        </section>
+
+        <!-- Selection Panel -->
+        <div class="selection-panel" id="selectionPanel">
+            <div class="selection-header">Select Keywords</div>
+            <div id="selectionItems">
+                <!-- Filled dynamically -->
+            </div>
+            <div class="selection-status incomplete" id="selectionStatus">
+                <span>🔘</span> Select keywords to continue
+            </div>
+        </div>
+
+        <!-- Panel Count Selector -->
+        <div class="panel-selector">
+            <span class="panel-label">Number of Panels:</span>
+            <div class="panel-stepper">
+                <button class="stepper-btn" id="decreaseBtn" onclick="changePanelCount(-1)">−</button>
+                <span class="panel-count" id="panelCount">2</span>
+                <button class="stepper-btn" id="increaseBtn" onclick="changePanelCount(1)">+</button>
+            </div>
+        </div>
+
+        <!-- Generate Button -->
+        <button class="generate-btn" id="generateBtn" onclick="generateStoryboard()" disabled>
+            <span class="sparkle">✨</span>
+            Generate Storyboard
+        </button>
+
+        <!-- Results Section -->
+        <section class="results-section" id="resultsSection">
+            <div class="results-header">
+                <span class="results-title">Your Storyboard</span>
+            </div>
+            <div class="results-grid" id="resultsGrid">
+                <!-- Filled dynamically -->
+            </div>
+            <div class="action-buttons">
+                <button class="action-btn secondary" onclick="generateAgain()">🔄 Generate Again</button>
+                <button class="action-btn primary" onclick="startOver()">✨ New Story</button>
+            </div>
+        </section>
+    </div>
+
+    <!-- Footer -->
+    <footer>
+        Made with ❤️ for Lunar New Year celebrations
+    </footer>
+
+    <script>
+        // Configuration
+        const API_BASE = 'http://localhost:8080';
+        const MIN_PANELS = 2;
+        const MAX_PANELS = 6;
+        const MAX_SELECTIONS = 6;
+
+        // State
+        let keywords = [];
+        let selections = {}; // {keyword_id: count}
+        let panelCount = 2;
+        let sessionId = null;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            loadKeywords();
+            updateUI();
+        });
+
+        // Load keywords from API
+        async function loadKeywords() {
+            try {
+                const response = await fetch(`${API_BASE}/keywords/random`);
+                const data = await response.json();
+                keywords = data.keywords || [];
+                renderKeywords();
+            } catch (error) {
+                showError('Failed to load keywords. Please refresh.');
+            }
+        }
+
+        // Render keyword cards
+        function renderKeywords() {
+            const grid = document.getElementById('keywordsGrid');
+            grid.innerHTML = keywords.map(kw => `
+                <div class="keyword-card" id="kw-${kw.id}" onclick="toggleKeyword('${kw.id}')">
+                    <div class="keyword-badge" id="badge-${kw.id}">1</div>
+                    <div class="keyword-image">${kw.icon}</div>
+                    <div class="keyword-name">${kw.name}</div>
+                </div>
+            `).join('');
+        }
+
+        // Toggle keyword selection
+        function toggleKeyword(id) {
+            const currentCount = selections[id] || 0;
+            const totalSelected = Object.values(selections).reduce((a, b) => a + b, 0);
+
+            if (currentCount > 0) {
+                // Deselect
+                selections[id] = currentCount - 1;
+                if (selections[id] === 0) delete selections[id];
+            } else if (totalSelected < MAX_SELECTIONS) {
+                // Select
+                selections[id] = 1;
+            }
+
+            updateUI();
+        }
+
+        // Increment keyword count
+        function incrementKeyword(id, event) {
+            event.stopPropagation();
+            const currentCount = selections[id] || 0;
+            const totalSelected = Object.values(selections).reduce((a, b) => a + b, 0);
+
+            if (totalSelected < MAX_SELECTIONS && currentCount < 3) {
+                selections[id] = currentCount + 1;
+                updateUI();
+            }
+        }
+
+        // Change panel count
+        function changePanelCount(delta) {
+            const newCount = panelCount + delta;
+            if (newCount >= MIN_PANELS && newCount <= MAX_PANELS) {
+                panelCount = newCount;
+                updateUI();
+            }
+        }
+
+        // Update all UI elements
+        function updateUI() {
+            const totalSelected = Object.values(selections).reduce((a, b) => a + b, 0);
+
+            // Update keyword cards
+            keywords.forEach(kw => {
+                const card = document.getElementById(`kw-${kw.id}`);
+                const badge = document.getElementById(`badge-${kw.id}`);
+                const count = selections[kw.id] || 0;
+
+                if (card) {
+                    card.classList.toggle('selected', count > 0);
+                }
+                if (badge) {
+                    badge.textContent = count;
+                    badge.style.display = count > 0 ? 'flex' : 'none';
+                }
+            });
+
+            // Update selection panel
+            const selectionItems = document.getElementById('selectionItems');
+            const selectedKeywords = Object.keys(selections).filter(id => selections[id] > 0);
+
+            if (selectedKeywords.length > 0) {
+                selectionItems.innerHTML = selectedKeywords.map(id => {
+                    const kw = keywords.find(k => k.id === id);
+                    const count = selections[id];
+                    return `
+                        <div class="selection-item">
+                            <span class="selection-icon">${kw?.icon || '📌'}</span>
+                            <div class="selection-bar">
+                                <div class="selection-bar-fill" style="width: ${(count / 3) * 100}%"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } else {
+                selectionItems.innerHTML = '<div style="color: #999; font-size: 0.8rem;">No keywords selected</div>';
+            }
+
+            // Update selection status
+            const statusEl = document.getElementById('selectionStatus');
+            if (totalSelected >= panelCount) {
+                statusEl.innerHTML = `<span>✅</span> All ${panelCount} keywords selected!`;
+                statusEl.classList.remove('incomplete');
+            } else {
+                statusEl.innerHTML = `<span>🔘</span> Select ${panelCount - totalSelected} more keyword(s)`;
+                statusEl.classList.add('incomplete');
+            }
+
+            // Update panel count display
+            document.getElementById('panelCount').textContent = panelCount;
+            document.getElementById('decreaseBtn').disabled = panelCount <= MIN_PANELS;
+            document.getElementById('increaseBtn').disabled = panelCount >= MAX_PANELS;
+
+            // Update generate button
+            const generateBtn = document.getElementById('generateBtn');
+            generateBtn.disabled = totalSelected < panelCount;
+        }
+
+        // Generate storyboard
+        async function generateStoryboard() {
+            const generateBtn = document.getElementById('generateBtn');
+            generateBtn.classList.add('loading');
+            generateBtn.disabled = true;
+
+            try {
+                const response = await fetch(`${API_BASE}/generate-storyboard`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        keywords: selections,
+                        panelCount: panelCount
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to generate storyboard');
+                }
+
+                sessionId = data.sessionId;
+                displayResults(data.storyboardImages);
+
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                generateBtn.classList.remove('loading');
+                generateBtn.disabled = false;
+            }
+        }
+
+        // Display results
+        function displayResults(images) {
+            const resultsSection = document.getElementById('resultsSection');
+            const resultsGrid = document.getElementById('resultsGrid');
+
+            resultsGrid.innerHTML = images.map((img, i) => `
+                <div class="result-panel">
+                    ${img.image
+                    ? `<img class="result-image" src="data:image/png;base64,${img.image}" alt="Panel ${i + 1}">`
+                    : `<div class="result-image" style="display:flex;align-items:center;justify-content:center;color:#999;">Failed</div>`
+                }
+                    <div class="result-caption">
+                        <span class="result-panel-number">${i + 1}</span>
+                        ${img.scene || 'Panel ' + (i + 1)}
+                    </div>
+                </div>
+            `).join('');
+
+            resultsSection.classList.add('show');
+            resultsSection.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // Generate again with same settings
+        async function generateAgain() {
+            if (!sessionId) {
+                showError('No session found. Please generate a new storyboard.');
+                return;
+            }
+
+            const generateBtn = document.getElementById('generateBtn');
+            generateBtn.classList.add('loading');
+
+            try {
+                const response = await fetch(`${API_BASE}/generate-again`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sessionId })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to regenerate storyboard');
+                }
+
+                displayResults(data.storyboardImages);
+
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                generateBtn.classList.remove('loading');
+            }
+        }
+
+        // Start over
+        function startOver() {
+            selections = {};
+            panelCount = 2;
+            sessionId = null;
+            document.getElementById('resultsSection').classList.remove('show');
+            updateUI();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Show error modal
+        function showError(message) {
+            document.getElementById('errorText').textContent = message;
+            document.getElementById('errorModal').classList.add('show');
+            document.getElementById('errorOverlay').classList.add('show');
+        }
+
+        // Hide error modal
+        function hideError() {
+            document.getElementById('errorModal').classList.remove('show');
+            document.getElementById('errorOverlay').classList.remove('show');
+        }
+    </script>
+</body>
+
+</html>
