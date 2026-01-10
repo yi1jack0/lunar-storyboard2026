@@ -572,16 +572,17 @@ def get_story_blocks_for_keywords(keywords: dict, seed: int = None) -> list:
 
 
 # Pydantic models for Grok AI response
-class PanelPlan(BaseModel):
-    panel_number: int
-    view: str
-    scene_description: str
-    mood: str
-    reason: str
+if GENAI_AVAILABLE:
+    class PanelPlan(BaseModel):
+        panel_number: int
+        view: str
+        scene_description: str
+        mood: str
+        reason: str
 
-class StoryboardPlan(BaseModel):
-    unique_views: list[str]
-    frames: list[PanelPlan]
+    class StoryboardPlan(BaseModel):
+        unique_views: list[str]
+        frames: list[PanelPlan]
 
 
 def analyze_story_with_grok(template_name: str, template_theme: str, story_blocks: list, panel_count: int) -> dict:
