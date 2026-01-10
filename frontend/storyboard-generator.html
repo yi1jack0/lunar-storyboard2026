@@ -1170,7 +1170,12 @@
                         <div class="prompt-section" id="controlledPromptSection" style="display:none">
                             <div class="section-header">═══════ 🎯 CONTROLLED PROMPT ═══════</div>
                             <pre id="controlledPromptText" class="prompt-text"></pre>
-                            <div class="section-footer">═══════ END PROMPT ═══════</div>
+                            <div class="section-footer">═══════ END ═══════</div>
+                        </div>
+                        <div class="prompt-section" id="storyPromptSection" style="display:none">
+                            <div class="section-header">═══════ 📖 STORY PROMPT ═══════</div>
+                            <pre id="storyPromptText" class="prompt-text"></pre>
+                            <div class="section-footer">═══════ END ═══════</div>
                         </div>
                         <div class="story-actions">
                             <button class="action-btn small" onclick="copyStoryText()">
@@ -1274,21 +1279,38 @@
         }
 
         // Lucide Icon mapping - maps keyword IDs to Lucide icon names
+        // All 30 keywords from keywords.py with correct Lucide icons
         const lucideIconMap = {
-            'lion_dance': 'drama', 'dragon_dance': 'flame', 'firecrackers': 'zap',
-            'red_packet': 'gift', 'lanterns': 'lamp', 'dumplings': 'cookie',
-            'family_dinner': 'users', 'temple': 'landmark', 'plum_blossom': 'flower-2',
-            'tangerines': 'citrus', 'calligraphy': 'pen-tool', 'tea_ceremony': 'coffee',
-            'fan_dance': 'aperture', 'drums': 'drum', 'incense': 'flame-kindling',
-            'fireworks': 'sparkles', 'dragon': 'flame', 'phoenix': 'bird',
-            'lantern': 'lamp', 'red_envelope': 'gift', 'dumpling': 'cookie',
-            'noodles': 'soup', 'oranges': 'citrus', 'rice_cake': 'cake-slice',
-            'candy_box': 'candy', 'tea_cup': 'coffee', 'reunion_dinner': 'utensils-crossed',
-            'bamboo': 'leaf', 'kumquat_tree': 'tree-palm', 'gold_coins': 'coins',
-            'jade': 'gem', 'koi_fish': 'fish', 'lucky_cat': 'cat',
-            'drum': 'drum', 'couplets': 'scroll-text', 'paper_fan': 'sun',
-            'pig': 'piggy-bank', 'dog': 'dog', 'horse': 'guitar', 'moon': 'moon',
-            'koi': 'fish', 'spring_couplet': 'scroll-text', 'noodle': 'soup'
+            'dragon': 'flame',              // 🐉 Dragon
+            'fireworks': 'sparkles',        // 🎆 Fireworks
+            'lanterns': 'lamp',             // 🏮 Lanterns
+            'red_envelope': 'gift',         // 🧧 Red Envelope
+            'dumplings': 'utensils',        // 🥟 Dumplings
+            'lion_dance': 'crown',          // 🦁 Lion Dance
+            'firecrackers': 'zap',          // 🧨 Firecrackers
+            'oranges': 'citrus',            // 🍊 Mandarin Oranges
+            'couplets': 'scroll-text',      // 🎋 Spring Couplets
+            'reunion_dinner': 'users',      // 👨‍👩‍👧 Reunion Dinner
+            'temple': 'landmark',           // 🏯 Temple
+            'gold_coins': 'coins',          // 🪙 Gold Coins
+            'kumquat': 'tree-deciduous',    // 🌳 Kumquat Tree
+            'horse': 'horse',               // 🐴 Horse (zodiac)
+            'moon': 'moon',                 // 🌙 Moon
+            'bamboo': 'leaf',               // 🎍 Bamboo
+            'koi': 'fish',                  // 🐟 Koi Fish
+            'lucky_cat': 'cat',             // 🐱 Lucky Cat
+            'fan': 'fan',                   // 🪭 Paper Fan
+            'tea_cup': 'coffee',            // 🍵 Tea Cup
+            'dog': 'dog',                   // 🐕 Dog (zodiac)
+            'rice_cake': 'cake-slice',      // 🍰 Rice Cake
+            'candy': 'candy',               // 🍬 Candy
+            'incense': 'flame-kindling',    // 🪔 Incense
+            'pig': 'piggy-bank',            // 🐷 Pig (zodiac)
+            'plum_blossom': 'flower-2',     // 🌸 Plum Blossom
+            'drums': 'drum',                // 🥁 Drums
+            'phoenix': 'bird',              // 🦅 Phoenix
+            'noodles': 'soup',              // 🍜 Noodles
+            'jade': 'gem'                   // 💎 Jade
         };
 
         function getIconHTML(keywordId) {
@@ -1457,6 +1479,10 @@
             generateBtn.classList.add('loading');
             generateBtn.textContent = '⏳ Generating...';
             if (summaryContainer) summaryContainer.innerHTML = ''; // Clear summary
+            
+            // Clear references grid for new generation
+            const referencesGrid = document.getElementById('referencesGrid');
+            if (referencesGrid) referencesGrid.innerHTML = '<div class="empty-state">Generating...</div>';
 
             const totalStart = performance.now();
             log('═══ GENERATION STARTED ═══', 'info');
@@ -1560,11 +1586,12 @@
             const controlledPromptText = document.getElementById('controlledPromptText');
 
             if (currentStoryText && storyTextEl) {
-                storyTextEl.textContent = currentStoryText;
+                storyTextEl.textContent = currentStoryText;  // SET (replaces old)
                 if (storyToggleBtn) {
                     storyToggleBtn.style.display = 'flex';
-                    // Reset to collapsed for new generation
-                    storyPanel.classList.add('collapsed');
+                    // Keep collapsed - user clicks to expand
+                    // Just update button text to indicate content is ready
+                    storyToggleBtn.innerHTML = '📖 Story & prompts ready - click to view';
                 }
             }
 
@@ -1572,6 +1599,14 @@
             if (data.controlledPrompt && controlledPromptSection && controlledPromptText) {
                 controlledPromptText.textContent = data.controlledPrompt;
                 controlledPromptSection.style.display = 'block';
+            }
+
+            // Show story prompt if available
+            const storyPromptSection = document.getElementById('storyPromptSection');
+            const storyPromptText = document.getElementById('storyPromptText');
+            if (data.storyPrompt && storyPromptSection && storyPromptText) {
+                storyPromptText.textContent = data.storyPrompt;
+                storyPromptSection.style.display = 'block';
             }
 
             // Show dual storyboard images
@@ -1645,11 +1680,21 @@
                 return;
             }
 
-            grid.innerHTML = entries.map(([view, imgB64]) => `
-                <div class="reference-thumb" onclick="openLightboxWithImage('${imgB64}')" title="${view.replace('_', ' ')}">
+            // Store reference images for click handling
+            window.refImagesData = refImages;
+
+            grid.innerHTML = entries.map(([view, imgB64], idx) => `
+                <div class="reference-thumb" onclick="openRefImage('${view}')" title="${view.replace('_', ' ')}">
                     <img src="data:image/png;base64,${imgB64}" alt="${view}">
                 </div>
             `).join('');
+        }
+
+        // Open reference image by view name
+        function openRefImage(view) {
+            if (window.refImagesData && window.refImagesData[view]) {
+                openLightboxWithImage(window.refImagesData[view]);
+            }
         }
 
         // Add to history
@@ -1720,8 +1765,14 @@
         // Story panel controls
         function toggleStoryPanel() {
             const panel = document.getElementById('storyPanel');
+            const btn = document.getElementById('storyToggleBtn');
             if (panel) {
                 panel.classList.toggle('collapsed');
+                if (btn) {
+                    btn.innerHTML = panel.classList.contains('collapsed') 
+                        ? '📖 Click to view story & prompts...'
+                        : '📖 Hide story & prompts';
+                }
             }
         }
 
