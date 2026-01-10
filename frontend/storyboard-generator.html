@@ -30,9 +30,9 @@
             --shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
         }
 
-        /* 20% global size increase */
+        /* Base font size - normal */
         html {
-            font-size: 120%;
+            font-size: 100%;
         }
 
         * {
@@ -419,12 +419,12 @@
         /* Generate Button */
         .generate-btn {
             width: 100%;
-            padding: 1.2rem;
+            padding: 0.96rem;
             background: var(--button);
             border: none;
-            border-radius: 14px;
+            border-radius: 12px;
             color: white;
-            font-size: 1.2rem;
+            font-size: 0.96rem;
             font-weight: 700;
             cursor: pointer;
             transition: all 0.3s;
@@ -445,7 +445,7 @@
             pointer-events: none;
         }
 
-        /* Log Console */
+        /* Progress Console (left sidebar) */
         .log-console {
             background: rgba(45, 24, 16, 0.05);
             border-radius: 12px;
@@ -455,14 +455,6 @@
             flex-direction: column;
         }
 
-        .log-content {
-            flex: 1;
-            padding: 1rem;
-            overflow-y: auto;
-            max-height: 200px;
-            /* Limit height */
-        }
-
         .log-summary {
             background: rgba(255, 255, 255, 0.5);
             padding: 8px 12px;
@@ -470,7 +462,6 @@
             display: flex;
             gap: 8px;
             flex-wrap: wrap;
-            border-top: 1px solid rgba(45, 24, 16, 0.1);
             min-height: 40px;
             align-items: center;
         }
@@ -565,23 +556,34 @@
 
         .log-clear-btn {
             background: transparent;
-            border: 1px solid var(--border-light);
+            border: 1px solid rgba(0,0,0,0.1);
             border-radius: 4px;
-            padding: 0.2rem 0.5rem;
-            font-size: 0.75rem;
+            padding: 0.3rem 0.6rem;
+            font-size: 0.65rem;
             cursor: pointer;
+            margin: 0.3rem;
+            color: var(--text-muted);
+        }
+
+        .log-clear-btn:hover {
+            background: rgba(0,0,0,0.05);
         }
 
         .log-content {
-            max-height: 180px;
+            max-height: 200px;
             overflow-y: auto;
             padding: 0.5rem;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 0.7rem;
+            background: rgba(0, 0, 0, 0.02);
         }
 
         .log-entry {
-            padding: 0.2rem 0;
+            padding: 0.15rem 0;
             color: var(--text-muted);
-            font-size: 0.75rem;
+            font-size: 0.7rem;
+            line-height: 1.4;
+            border-bottom: 1px solid rgba(0,0,0,0.03);
         }
 
         .log-entry.info {
@@ -1062,11 +1064,7 @@
 
             <div class="log-console">
                 <div class="log-header">
-                    <span>📋 Log</span>
-                    <button class="log-clear-btn" onclick="clearLog()">Clear</button>
-                </div>
-                <div class="log-content" id="logContent">
-                    <div class="log-entry">Ready...</div>
+                    <span>⏳ Progress</span>
                 </div>
                 <div class="log-summary" id="logSummary" style="display:none">
                     <!-- Dynamic Badges -->
@@ -1130,6 +1128,17 @@
                 <div class="section-content references-grid" id="referencesGrid">
                     <div class="empty-state">Generated during creation</div>
                 </div>
+            </div>
+
+            <div class="sidebar-section">
+                <button class="section-header" onclick="toggleSection('logContent', this)">
+                    <span><i data-lucide="scroll-text" class="section-icon"></i> Log</span>
+                    <span class="toggle-icon">−</span>
+                </button>
+                <div class="section-content log-content" id="logContent">
+                    <div class="log-entry">Ready...</div>
+                </div>
+                <button class="log-clear-btn" onclick="clearLog()">Clear Log</button>
             </div>
         </aside>
     </div>

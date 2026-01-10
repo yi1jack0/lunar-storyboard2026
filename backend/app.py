@@ -753,8 +753,8 @@ def generate_single_image_with_gemini(prompt: str, reference_image_b64: str = No
     import io
     from PIL import Image
     
-    # Build contents array
-    contents = []
+    # Build contents array - prompt first, then reference images
+    contents = [prompt]
     
     # Add multiple reference images if provided (deduplicated by content hash)
     if reference_images:
@@ -773,9 +773,6 @@ def generate_single_image_with_gemini(prompt: str, reference_image_b64: str = No
         image_bytes = base64.b64decode(reference_image_b64)
         pil_image = Image.open(io.BytesIO(image_bytes))
         contents.append(pil_image)
-    
-    # Add prompt after images
-    contents.append(prompt)
     
     # Generate with SDK
     response = client.models.generate_content(
