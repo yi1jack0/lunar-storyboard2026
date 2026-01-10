@@ -362,6 +362,21 @@
             margin: 0;
         }
 
+        .section-header, .section-footer {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--red-dark);
+            text-align: center;
+            padding: 0.5rem 0;
+            letter-spacing: 1px;
+        }
+
+        .section-footer {
+            color: var(--text-light);
+            font-size: 0.75rem;
+            margin-top: 0.5rem;
+        }
+
         .story-actions {
             display: flex;
             justify-content: flex-end;
@@ -1143,18 +1158,19 @@
             <div class="story-section-wrapper">
                 <button class="story-toggle-btn" id="storyToggleBtn" onclick="toggleStoryPanel()"
                     style="display: none;">
-                    Click to view story text...
+                    📖 Click to view story & prompts...
                 </button>
 
                 <div class="story-panel collapsed" id="storyPanel">
                     <div class="story-content">
                         <div class="prompt-section">
-                            <h4>📖 Story (Grok)</h4>
+                            <div class="section-header">═══════ 📖 STORY (Grok) ═══════</div>
                             <p id="storyText" class="story-text"></p>
                         </div>
                         <div class="prompt-section" id="controlledPromptSection" style="display:none">
-                            <h4>🎯 Controlled Prompt</h4>
+                            <div class="section-header">═══════ 🎯 CONTROLLED PROMPT ═══════</div>
                             <pre id="controlledPromptText" class="prompt-text"></pre>
+                            <div class="section-footer">═══════ END PROMPT ═══════</div>
                         </div>
                         <div class="story-actions">
                             <button class="action-btn small" onclick="copyStoryText()">
@@ -1653,7 +1669,7 @@
         function loadFromHistory(index) {
             const img = historyImages[index];
             if (img) {
-                openLightboxWithImage(`data:image/png;base64,${img}`);
+                openLightboxWithImage(img);
             }
         }
 
@@ -1729,9 +1745,12 @@
 
         function openLightboxWithImage(imgB64) {
             if (imgB64) {
-                document.getElementById('lightboxImage').src = `data:image/png;base64,${imgB64}`;
+                // Handle both raw base64 and data URLs
+                const src = imgB64.startsWith('data:') ? imgB64 : `data:image/png;base64,${imgB64}`;
+                const rawB64 = imgB64.startsWith('data:') ? imgB64.split(',')[1] : imgB64;
+                document.getElementById('lightboxImage').src = src;
                 document.getElementById('lightbox').classList.add('show');
-                document.getElementById('lightbox').dataset.customImage = imgB64;
+                document.getElementById('lightbox').dataset.customImage = rawB64;
             }
         }
 
