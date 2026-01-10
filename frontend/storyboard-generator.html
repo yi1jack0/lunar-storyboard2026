@@ -6,21 +6,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Lunar New Year Storyboard Generator</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
     <style>
         :root {
-            --bg-cream: #FDF8F3;
+            /* Mockup Color Palette */
+            --bg-peach: #FFDAB9;
+            --bg-cream: #FFF8DC;
             --bg-card: #FFFFFF;
-            --bg-selected: #FFF8E7;
-            --text-dark: #2D1810;
-            --text-muted: #8B7355;
-            --red-primary: #E53935;
-            --red-dark: #C62828;
-            --red-light: #FFEBEE;
-            --gold: #FFD700;
-            --gold-dark: #D4A400;
-            --border-light: #E8DDD4;
-            --shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-            --shadow-hover: 0 8px 30px rgba(0, 0, 0, 0.12);
+            --bg-selected: #FFD700;
+            --text-primary: #D2691E;
+            --text-dark: #5D4037;
+            --text-muted: #8B4513;
+            --primary: #D2691E;
+            --accent: #FFD700;
+            --button: #FF7F50;
+            --button-hover: #FF6B35;
+            --border-gold: #FFD700;
+            --shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+        }
+
+        /* 20% global size increase */
+        html {
+            font-size: 120%;
         }
 
         * {
@@ -31,206 +39,777 @@
 
         body {
             font-family: 'Inter', system-ui, sans-serif;
-            background: var(--bg-cream);
+            background: var(--bg-peach);
             color: var(--text-dark);
             min-height: 100vh;
-            position: relative;
-            overflow-x: hidden;
         }
 
-        /* Decorative Elements */
-        .decoration {
-            position: absolute;
-            pointer-events: none;
-            z-index: 0;
-        }
-
-        .lantern-left {
-            top: 0;
-            left: 20px;
-            font-size: 3rem;
-        }
-
-        .lantern-right {
-            top: 0;
-            right: 20px;
-            font-size: 3rem;
-        }
-
-        .cloud-1 {
-            top: 60px;
-            right: 80px;
-            font-size: 2rem;
-            opacity: 0.6;
-        }
-
-        .cloud-2 {
-            top: 100px;
-            left: 60px;
-            font-size: 1.5rem;
-            opacity: 0.5;
-        }
-
-        .container {
-            max-width: 480px;
-            margin: 0 auto;
+        /* ===== 3-COLUMN GRID LAYOUT ===== */
+        .app-layout {
+            display: grid;
+            grid-template-columns: 300px 1fr 330px;
+            min-height: 100vh;
+            gap: 1rem;
             padding: 1rem;
-            position: relative;
-            z-index: 1;
         }
 
-        /* Header */
-        header {
+        /* ===== MOBILE RESPONSIVE ===== */
+        @media (max-width: 768px) {
+            .app-layout {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto 1fr auto;
+                padding: 0.5rem;
+                gap: 0.5rem;
+            }
+
+            .left-sidebar {
+                order: 1;
+                max-height: none;
+                flex-direction: row;
+                flex-wrap: wrap;
+                justify-content: center;
+                padding: 0.5rem;
+            }
+
+            .main-content {
+                order: 2;
+            }
+
+            .right-sidebar {
+                order: 3;
+                flex-direction: row;
+                flex-wrap: wrap;
+            }
+
+            /* Smaller header on mobile */
+            .sidebar-header {
+                width: 100%;
+            }
+
+            .sidebar-header .fu-icon {
+                width: 36px;
+                height: 36px;
+                font-size: 1.2rem;
+            }
+
+            .sidebar-header h1 {
+                font-size: 0.9rem;
+            }
+
+            /* Horizontal keyword list on mobile */
+            .keywords-list {
+                flex-direction: row;
+                flex-wrap: wrap;
+                gap: 0.4rem;
+            }
+
+            .keyword-card {
+                padding: 0.4rem 0.6rem;
+                border-radius: 20px;
+            }
+
+            .keyword-card img {
+                width: 24px;
+                height: 24px;
+            }
+
+            .keyword-card span {
+                font-size: 0.7rem;
+            }
+
+            /* Smaller controls on mobile */
+            .length-control {
+                padding: 0.5rem;
+            }
+
+            .length-control label {
+                font-size: 0.8rem;
+            }
+
+            .length-control input {
+                width: 45px;
+                font-size: 0.9rem;
+            }
+
+            .generate-btn {
+                padding: 0.6rem;
+                font-size: 0.85rem;
+            }
+
+            /* Compact log on mobile */
+            .log-console {
+                font-size: 0.65rem;
+            }
+
+            .log-header {
+                padding: 0.3rem 0.5rem;
+                font-size: 0.7rem;
+            }
+
+            .log-content {
+                max-height: 100px;
+            }
+
+            .log-entry {
+                font-size: 0.6rem;
+            }
+
+            /* Right sidebar sections horizontal */
+            .sidebar-section {
+                flex: 1;
+                min-width: 150px;
+            }
+
+            .sidebar-section h3 {
+                font-size: 0.75rem;
+            }
+        }
+
+        /* ===== HEADER BAR ===== */
+        .header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 1.5rem;
+            background: var(--primary);
+            color: white;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .header-fu {
+            font-size: 2rem;
+            font-weight: bold;
+        }
+
+        .header-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+
+        .story-dropdown-btn {
+            background: var(--bg-cream);
+            border: 2px solid var(--accent);
+            border-radius: 8px;
+            padding: 0.5rem 1rem;
+            color: var(--primary);
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .story-dropdown-btn:hover {
+            background: white;
+        }
+
+        /* ===== LEFT SIDEBAR ===== */
+        .left-sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            padding: 1rem;
+            background: var(--bg-cream);
+            border: 2px solid var(--border-gold);
+            border-radius: 20px;
+            height: fit-content;
+            max-height: calc(100vh - 2rem);
+            overflow-y: auto;
+        }
+
+        .sidebar-header {
             text-align: center;
-            padding: 1.5rem 0;
+            padding: 0.5rem;
         }
 
-        .fu-icon {
+        .sidebar-header .fu-icon {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 50px;
-            height: 50px;
-            background: linear-gradient(135deg, var(--red-primary), var(--red-dark));
-            border-radius: 8px;
-            font-size: 1.8rem;
+            width: 60px;
+            height: 60px;
+            background: linear-gradient(135deg, var(--primary), #8B4513);
+            border-radius: 12px;
+            font-size: 2.2rem;
+            color: white;
+        }
+
+        .sidebar-header h1 {
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--primary);
+            margin-top: 0.5rem;
+        }
+
+        /* Section Title */
+        .section-title {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--primary);
             margin-bottom: 0.5rem;
-            box-shadow: 0 4px 15px rgba(229, 57, 53, 0.3);
         }
 
-        h1 {
-            font-size: 1.8rem;
-            font-weight: 800;
-            color: var(--red-primary);
-            margin-bottom: 0.3rem;
-            line-height: 1.2;
+        .section-icon {
+            width: 20px;
+            height: 20px;
+            color: var(--button);
         }
 
-        .subtitle {
-            color: var(--text-muted);
+        /* Keywords List */
+        .keywords-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            flex: 1;
+            overflow-y: auto;
+            max-height: calc(100vh - 400px);
+            padding-right: 0.5rem;
+        }
+
+        /* Story Section */
+        .story-section-wrapper {
+            margin-bottom: 1rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+        }
+
+        .story-toggle-btn {
+            background: var(--bg-cream);
+            border: 1px solid var(--gold);
+            color: var(--text-brown);
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            cursor: pointer;
             font-size: 0.9rem;
-            line-height: 1.4;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
         }
 
-        /* Keyword Grid */
-        .keywords-section {
-            margin: 1.5rem 0;
+        .story-toggle-btn:hover {
+            background: var(--primary-light);
+            color: var(--primary);
+            transform: translateY(-1px);
         }
 
-        .keywords-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 0.75rem;
+        .story-panel {
+            width: 100%;
+            max-width: 600px;
+            background: var(--bg-cream);
+            border: 1px solid var(--gold);
+            border-radius: 12px;
+            margin-top: 0.5rem;
+            overflow: hidden;
+            transition: all 0.3s ease-in-out;
+            max-height: 500px;
+            /* Expanded state max-height */
+            opacity: 1;
+        }
+
+        .story-panel.collapsed {
+            max-height: 0;
+            margin-top: 0;
+            border: none;
+            opacity: 0;
+        }
+
+        .story-content {
+            padding: 1.5rem;
+        }
+
+        .story-text {
+            font-size: 1rem;
+            line-height: 1.6;
+            color: var(--text-brown);
+            margin-bottom: 1rem;
+            white-space: pre-wrap;
+        }
+
+        .story-actions {
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        .action-btn.small {
+            padding: 0.4rem 0.8rem;
+            font-size: 0.8rem;
         }
 
         .keyword-card {
             background: var(--bg-card);
-            border-radius: 16px;
-            padding: 0.5rem;
-            text-align: center;
+            border-radius: 14px;
+            padding: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
             cursor: pointer;
-            transition: all 0.2s ease;
             border: 2px solid transparent;
-            position: relative;
-            box-shadow: var(--shadow);
+            transition: all 0.2s;
         }
 
         .keyword-card:hover {
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-hover);
+            transform: translateX(4px);
+            box-shadow: var(--shadow);
         }
 
         .keyword-card.selected {
-            background: var(--bg-selected);
-            border-color: var(--gold);
+            border-color: var(--accent);
+            background: rgba(255, 215, 0, 0.2);
         }
 
-        .keyword-image {
-            width: 100%;
-            aspect-ratio: 1;
-            border-radius: 12px;
-            background: linear-gradient(135deg, #FFF5E6, #FFE4C4);
+        .keyword-card img {
+            width: 52px;
+            height: 52px;
+            object-fit: contain;
+        }
+
+        .keyword-icon {
+            width: 24px;
+            height: 24px;
+            color: var(--primary);
+            flex-shrink: 0;
+        }
+
+        .keyword-card span {
+            font-size: 1.1rem;
+            font-weight: 600;
+            flex: 1;
+            color: var(--primary);
+        }
+
+        /* Length Input */
+        .length-control {
+            background: var(--bg-card);
+            border-radius: 14px;
+            padding: 1rem;
             display: flex;
             align-items: center;
-            justify-content: center;
-            font-size: 2.5rem;
-            margin-bottom: 0.3rem;
+            justify-content: space-between;
         }
 
-        .keyword-name {
-            font-size: 0.7rem;
+        .length-control label {
+            font-size: 1.2rem;
             font-weight: 600;
-            color: var(--text-dark);
+        }
+
+        .length-control input {
+            width: 70px;
+            padding: 0.5rem;
+            text-align: center;
+            border: 2px solid var(--border-gold);
+            border-radius: 8px;
+            font-weight: 700;
+            font-size: 1.3rem;
+        }
+
+        /* Generate Button */
+        .generate-btn {
+            width: 100%;
+            padding: 1.2rem;
+            background: var(--button);
+            border: none;
+            border-radius: 14px;
+            color: white;
+            font-size: 1.2rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .generate-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            background: var(--button-hover);
+            box-shadow: 0 4px 15px rgba(255, 127, 80, 0.4);
+        }
+
+        .generate-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .generate-btn.loading {
+            pointer-events: none;
+        }
+
+        /* Log Console */
+        .log-console {
+            background: rgba(45, 24, 16, 0.05);
+            border-radius: 12px;
+            overflow: hidden;
+            font-family: 'Consolas', monospace;
+            font-size: 0.8rem;
+        }
+
+        .log-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0.75rem;
+            background: rgba(45, 24, 16, 0.08);
+            font-weight: 600;
+            font-size: 0.85rem;
+        }
+
+        .log-clear-btn {
+            background: transparent;
+            border: 1px solid var(--border-light);
+            border-radius: 4px;
+            padding: 0.2rem 0.5rem;
+            font-size: 0.75rem;
+            cursor: pointer;
+        }
+
+        .log-content {
+            max-height: 180px;
+            overflow-y: auto;
+            padding: 0.5rem;
+        }
+
+        .log-entry {
+            padding: 0.2rem 0;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+        }
+
+        .log-entry.info {
+            color: #2196F3;
+        }
+
+        .log-entry.success {
+            color: #4CAF50;
+        }
+
+        .log-entry.error {
+            color: var(--red-primary);
+        }
+
+        .log-entry .timestamp {
+            color: #999;
+            margin-right: 0.3rem;
+        }
+
+        /* ===== MAIN CONTENT ===== */
+        .main-content {
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-cream);
+            border: 4px solid var(--accent);
+            border-radius: 24px;
+            overflow: hidden;
+        }
+
+        .center-title-bar {
+            background: rgba(210, 105, 30, 0.1);
+            padding: 0.75rem 1rem;
+            border-bottom: 2px solid rgba(255, 215, 0, 0.3);
+        }
+
+        .center-title-bar h2 {
+            text-align: center;
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--primary);
+            letter-spacing: 0.5px;
+            margin: 0;
+        }
+
+        /* Story Text Panel */
+        .story-panel {
+            background: var(--bg-card);
+            border-radius: 12px;
+            padding: 1rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            border: 1px solid var(--border-light);
+        }
+
+        .story-panel.collapsed .story-full {
+            display: none;
+        }
+
+        .story-panel.collapsed .story-preview {
+            display: block;
+        }
+
+        .story-panel:not(.collapsed) .story-preview {
+            display: none;
+        }
+
+        .story-preview {
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            color: var(--text-muted);
+            font-size: 0.9rem;
         }
 
-        .keyword-badge {
-            position: absolute;
-            top: -6px;
-            right: -6px;
-            width: 24px;
-            height: 24px;
-            background: var(--red-primary);
-            border-radius: 50%;
-            color: white;
+        .story-preview::after {
+            content: ' ▾';
+            color: var(--gold);
+        }
+
+        .story-full {
+            display: block;
+        }
+
+        .story-full h3 {
+            font-size: 1rem;
+            margin-bottom: 0.5rem;
+            color: var(--text-dark);
+        }
+
+        .story-textarea {
+            width: 100%;
+            min-height: 100px;
+            border: 1px solid var(--border-light);
+            border-radius: 8px;
+            padding: 0.75rem;
+            font-family: inherit;
+            font-size: 0.9rem;
+            resize: vertical;
+        }
+
+        .story-actions {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+
+        .story-actions button {
+            padding: 0.4rem 0.8rem;
+            border: 1px solid var(--border-light);
+            border-radius: 6px;
+            background: white;
             font-size: 0.75rem;
-            font-weight: 700;
-            display: none;
+            cursor: pointer;
+        }
+
+        .story-actions button:hover {
+            background: var(--bg-selected);
+        }
+
+        /* Storyboard Display */
+        .storyboard-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 2px 8px rgba(229, 57, 53, 0.4);
+            background: var(--bg-card);
+            border-radius: 16px;
+            border: 3px solid var(--gold);
+            padding: 1rem;
+            min-height: 400px;
         }
 
-        .keyword-card.selected .keyword-badge {
+        .storyboard-placeholder {
+            text-align: center;
+            color: var(--primary);
+        }
+
+        .storyboard-placeholder .placeholder-icon {
+            width: 80px;
+            height: 80px;
+            color: var(--button);
+            margin-bottom: 1rem;
+        }
+
+        .storyboard-placeholder p {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--primary);
+        }
+
+        .storyboard-image {
+            max-width: 100%;
+            max-height: 60vh;
+            border-radius: 12px;
+            cursor: pointer;
+        }
+
+        .regenerate-btn {
+            margin-top: 1rem;
+            padding: 0.6rem 1.5rem;
+            background: var(--bg-selected);
+            border: 2px solid var(--gold);
+            border-radius: 20px;
+            font-weight: 600;
+            cursor: pointer;
+            display: none;
+        }
+
+        .regenerate-btn.show {
+            display: inline-block;
+        }
+
+        /* ===== RIGHT SIDEBAR ===== */
+        .right-sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            padding: 1rem;
+            background: var(--bg-cream);
+            border: 2px solid var(--accent);
+            border-radius: 20px;
+            height: fit-content;
+            max-height: calc(100vh - 80px);
+            overflow-y: auto;
+        }
+
+        .sidebar-section {
+            background: var(--bg-card);
+            border-radius: 12px;
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .section-header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 1rem;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            text-align: left;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .section-header span {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .toggle-icon {
+            font-size: 1.2rem;
+            color: var(--primary);
+        }
+
+        .section-content {
+            padding: 0.75rem;
+            transition: all 0.3s;
+        }
+
+        .section-content.collapsed {
+            display: none;
+        }
+
+        .history-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .references-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.5rem;
+        }
+
+        .history-thumb {
+            aspect-ratio: 16/9;
+            background: var(--bg-cream);
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: pointer;
+            border: 2px solid transparent;
+        }
+
+        .reference-thumb {
+            background: var(--bg-cream);
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: pointer;
+            border: 2px solid transparent;
+        }
+
+        .history-thumb:hover,
+        .reference-thumb:hover {
+            border-color: var(--gold);
+        }
+
+        .history-thumb img,
+        .reference-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .reference-thumb img {
+            height: auto;
+            object-fit: contain;
+        }
+
+        .empty-state {
+            color: var(--text-muted);
+            font-size: 0.7rem;
+            text-align: center;
+            padding: 1rem 0;
+        }
+
+        /* ===== LIGHTBOX ===== */
+        .lightbox {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .lightbox.show {
             display: flex;
         }
 
-        /* Error Modal */
-        .error-modal {
-            display: none;
-            position: fixed;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            background: linear-gradient(135deg, var(--red-primary), var(--red-dark));
+        .lightbox-close {
+            position: absolute;
+            top: 20px;
+            right: 30px;
             color: white;
-            padding: 1.5rem 2rem;
-            border-radius: 24px;
-            text-align: center;
-            z-index: 1000;
-            max-width: 90%;
-            box-shadow: 0 10px 40px rgba(229, 57, 53, 0.4);
-        }
-
-        .error-modal.show {
-            display: block;
-            animation: slideIn 0.3s ease;
-        }
-
-        @keyframes slideIn {
-            from {
-                opacity: 0;
-                transform: translate(-50%, -40%);
-            }
-
-            to {
-                opacity: 1;
-                transform: translate(-50%, -50%);
-            }
-        }
-
-        .error-icon {
             font-size: 2rem;
-            margin-bottom: 0.5rem;
+            cursor: pointer;
         }
 
-        .error-text {
-            font-size: 1rem;
+        .lightbox-content {
+            max-width: 90%;
+            max-height: 90%;
+            border-radius: 12px;
+        }
+
+        .lightbox-controls {
+            position: absolute;
+            bottom: 30px;
+            display: flex;
+            gap: 1rem;
+        }
+
+        .lightbox-btn {
+            padding: 0.75rem 1.5rem;
+            background: var(--red-primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
             font-weight: 600;
+            cursor: pointer;
         }
 
+        /* Error Modal */
         .error-overlay {
             display: none;
             position: fixed;
@@ -243,619 +822,512 @@
             display: block;
         }
 
-        /* Selection Panel */
-        .selection-panel {
-            background: var(--bg-card);
-            border-radius: 16px;
-            padding: 1rem;
-            margin: 1rem 0;
-            box-shadow: var(--shadow);
-        }
-
-        .selection-header {
-            font-size: 0.9rem;
-            font-weight: 600;
-            margin-bottom: 0.75rem;
-            color: var(--text-dark);
-        }
-
-        .selection-item {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            margin-bottom: 0.5rem;
-        }
-
-        .selection-icon {
-            font-size: 1.2rem;
-        }
-
-        .selection-bar {
-            flex: 1;
-            height: 8px;
-            background: #E0E0E0;
-            border-radius: 4px;
-            overflow: hidden;
-        }
-
-        .selection-bar-fill {
-            height: 100%;
-            background: linear-gradient(90deg, #FF7043, #FF5722);
-            border-radius: 4px;
-            transition: width 0.3s ease;
-        }
-
-        .selection-status {
-            display: flex;
-            align-items: center;
-            gap: 0.3rem;
-            font-size: 0.8rem;
-            color: #4CAF50;
-            margin-top: 0.5rem;
-        }
-
-        .selection-status.incomplete {
-            color: var(--text-muted);
-        }
-
-        /* Panel Count Selector */
-        .panel-selector {
-            background: var(--bg-selected);
-            border-radius: 16px;
-            padding: 1rem;
-            margin: 1rem 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 1rem;
-        }
-
-        .panel-label {
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: var(--text-dark);
-        }
-
-        .panel-stepper {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-        }
-
-        .stepper-btn {
-            width: 40px;
-            height: 40px;
-            border-radius: 50%;
-            border: 2px solid var(--border-light);
-            background: white;
-            font-size: 1.5rem;
-            font-weight: 600;
-            color: var(--text-muted);
-            cursor: pointer;
-            transition: all 0.2s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .stepper-btn:hover:not(:disabled) {
-            border-color: var(--red-primary);
-            color: var(--red-primary);
-        }
-
-        .stepper-btn:disabled {
-            opacity: 0.4;
-            cursor: not-allowed;
-        }
-
-        .panel-count {
-            font-size: 2.5rem;
-            font-weight: 800;
-            color: var(--text-dark);
-            min-width: 50px;
-            text-align: center;
-        }
-
-        /* Generate Button */
-        .generate-btn {
-            width: 100%;
-            padding: 1rem 2rem;
-            background: linear-gradient(135deg, var(--red-primary), var(--red-dark));
-            border: none;
-            border-radius: 50px;
-            color: white;
-            font-size: 1rem;
-            font-weight: 700;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-            transition: all 0.2s;
-            box-shadow: 0 4px 20px rgba(229, 57, 53, 0.3);
-            margin: 1.5rem 0;
-        }
-
-        .generate-btn:hover:not(:disabled) {
-            transform: translateY(-2px);
-            box-shadow: 0 6px 25px rgba(229, 57, 53, 0.4);
-        }
-
-        .generate-btn:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-            transform: none;
-        }
-
-        .generate-btn .sparkle {
-            font-size: 1.1rem;
-        }
-
-        /* Loading State */
-        .generate-btn.loading {
-            pointer-events: none;
-        }
-
-        .generate-btn.loading::after {
-            content: '';
-            width: 20px;
-            height: 20px;
-            border: 2px solid white;
-            border-top-color: transparent;
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-            margin-left: 0.5rem;
-        }
-
-        @keyframes spin {
-            to {
-                transform: rotate(360deg);
-            }
-        }
-
-        /* Footer */
-        footer {
-            text-align: center;
-            padding: 1.5rem;
-            color: var(--text-muted);
-            font-size: 0.85rem;
-        }
-
-        /* Storyboard Results */
-        .results-section {
+        .error-modal {
             display: none;
-            margin-top: 1.5rem;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 2rem;
+            border-radius: 16px;
+            text-align: center;
+            z-index: 1000;
+            max-width: 90%;
         }
 
-        .results-section.show {
+        .error-modal.show {
             display: block;
         }
 
-        .results-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 1rem;
-        }
-
-        .results-title {
-            font-size: 1.2rem;
-            font-weight: 700;
-            color: var(--text-dark);
-        }
-
-        .results-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 1rem;
-        }
-
-        .result-panel {
-            background: white;
-            border-radius: 16px;
-            overflow: hidden;
-            box-shadow: var(--shadow);
-        }
-
-        .result-image {
-            width: 100%;
-            aspect-ratio: 1;
-            object-fit: cover;
-            background: linear-gradient(135deg, #FFF5E6, #FFE4C4);
-        }
-
-        .result-caption {
-            padding: 0.75rem;
-            font-size: 0.8rem;
-            color: var(--text-muted);
-        }
-
-        .result-panel-number {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 20px;
-            height: 20px;
+        .error-btn {
+            margin-top: 1rem;
+            padding: 0.5rem 1.5rem;
             background: var(--red-primary);
             color: white;
-            border-radius: 50%;
-            font-size: 0.7rem;
-            font-weight: 700;
-            margin-right: 0.3rem;
-        }
-
-        /* Action Buttons */
-        .action-buttons {
-            display: flex;
-            gap: 0.75rem;
-            margin-top: 1rem;
-        }
-
-        .action-btn {
-            flex: 1;
-            padding: 0.75rem;
-            border-radius: 12px;
-            font-size: 0.9rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .action-btn.secondary {
-            background: white;
-            border: 2px solid var(--border-light);
-            color: var(--text-dark);
-        }
-
-        .action-btn.secondary:hover {
-            border-color: var(--red-primary);
-            color: var(--red-primary);
-        }
-
-        .action-btn.primary {
-            background: linear-gradient(135deg, var(--red-primary), var(--red-dark));
             border: none;
-            color: white;
-        }
-
-        /* Responsive */
-        @media (max-width: 400px) {
-            .keywords-grid {
-                grid-template-columns: repeat(3, 1fr);
-            }
-
-            h1 {
-                font-size: 1.5rem;
-            }
+            border-radius: 8px;
+            cursor: pointer;
         }
     </style>
 </head>
 
 <body>
-    <!-- Decorative Elements -->
-    <div class="decoration lantern-left">🏮</div>
-    <div class="decoration lantern-right">🏮</div>
-    <div class="decoration cloud-1">☁️</div>
-    <div class="decoration cloud-2">☁️</div>
+    <!-- Lightbox -->
+    <div id="lightbox" class="lightbox">
+        <span class="lightbox-close" onclick="closeLightbox()">&times;</span>
+        <img id="lightboxImage" class="lightbox-content" src="" alt="Preview">
+        <div class="lightbox-controls">
+            <button class="lightbox-btn" onclick="downloadImage()">⬇ Download</button>
+            <button class="lightbox-btn" onclick="closeLightbox()">Close</button>
+        </div>
+    </div>
 
     <!-- Error Modal -->
     <div class="error-overlay" id="errorOverlay" onclick="hideError()"></div>
     <div class="error-modal" id="errorModal">
         <div class="error-icon">⚠️</div>
-        <div class="error-text" id="errorText">Something went wrong</div>
+        <p id="errorMessage">Something went wrong</p>
+        <button class="error-btn" onclick="hideError()">Close</button>
     </div>
 
-    <div class="container">
-        <!-- Header -->
-        <header>
-            <div class="fu-icon">福</div>
-            <h1>Lunar New Year<br>Storyboard</h1>
-            <p class="subtitle">magical AI-generated storyboards<br>featuring festive celebrations</p>
-        </header>
-
-        <!-- Keywords Grid -->
-        <section class="keywords-section">
-            <div class="keywords-grid" id="keywordsGrid">
-                <!-- Filled dynamically -->
-            </div>
-        </section>
-
-        <!-- Selection Panel -->
-        <div class="selection-panel" id="selectionPanel">
-            <div class="selection-header">Select Keywords</div>
-            <div id="selectionItems">
-                <!-- Filled dynamically -->
-            </div>
-            <div class="selection-status incomplete" id="selectionStatus">
-                <span>🔘</span> Select keywords to continue
-            </div>
+    <!-- Header Bar -->
+    <header class="header-bar">
+        <div class="header-left">
+            <div class="header-fu">福</div>
+            <h1 class="header-title">CNY Storyboard</h1>
         </div>
+    </header>
 
-        <!-- Panel Count Selector -->
-        <div class="panel-selector">
-            <span class="panel-label">Number of Panels:</span>
-            <div class="panel-stepper">
-                <button class="stepper-btn" id="decreaseBtn" onclick="changePanelCount(-1)">−</button>
-                <span class="panel-count" id="panelCount">2</span>
-                <button class="stepper-btn" id="increaseBtn" onclick="changePanelCount(1)">+</button>
+    <!-- Main App Layout -->
+    <div class="app-layout">
+        <!-- LEFT SIDEBAR -->
+        <aside class="left-sidebar">
+            <h2 class="section-title">
+                <i data-lucide="sparkles" class="section-icon"></i>
+                Theme Keywords
+            </h2>
+            <div class="keywords-list" id="keywordsList">
+                <!-- Keywords loaded dynamically -->
             </div>
-        </div>
 
-        <!-- Generate Button -->
-        <button class="generate-btn" id="generateBtn" onclick="generateStoryboard()" disabled>
-            <span class="sparkle">✨</span>
-            Generate Storyboard
-        </button>
+            <div class="length-control">
+                <label>Length:</label>
+                <input type="number" id="panelCount" value="2" min="2" max="6" onchange="updateUI()">
+            </div>
 
-        <!-- Results Section -->
-        <section class="results-section" id="resultsSection">
-            <div class="results-header">
-                <span class="results-title">Your Storyboard</span>
+            <button class="generate-btn" id="generateBtn" onclick="generateStoryboard()" disabled>
+                ✨ Generate
+            </button>
+
+            <div class="log-console">
+                <div class="log-header">
+                    <span>📋 Log</span>
+                    <button class="log-clear-btn" onclick="clearLog()">Clear</button>
+                </div>
+                <div class="log-content" id="logContent">
+                    <div class="log-entry">Ready...</div>
+                </div>
             </div>
-            <div class="results-grid" id="resultsGrid">
-                <!-- Filled dynamically -->
+        </aside>
+
+        <!-- MAIN CONTENT -->
+        <main class="main-content">
+            <div class="center-title-bar">
+                <h2>Lunar New Year Storyboard</h2>
             </div>
-            <div class="action-buttons">
-                <button class="action-btn secondary" onclick="generateAgain()">🔄 Generate Again</button>
-                <button class="action-btn primary" onclick="startOver()">✨ New Story</button>
+
+            <!-- Story Section -->
+            <div class="story-section-wrapper">
+                <button class="story-toggle-btn" id="storyToggleBtn" onclick="toggleStoryPanel()"
+                    style="display: none;">
+                    Click to view story text...
+                </button>
+
+                <div class="story-panel collapsed" id="storyPanel">
+                    <div class="story-content">
+                        <p id="storyText" class="story-text"></p>
+                        <div class="story-actions">
+                            <button class="action-btn small" onclick="copyStoryText()">
+                                <i data-lucide="copy" class="btn-icon"></i> Copy
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
-        </section>
+
+            <div class="storyboard-container" id="storyboardContainer">
+                <div class="storyboard-placeholder" id="placeholder">
+                    <i data-lucide="palette" class="placeholder-icon"></i>
+                    <p>Select keywords and generate<br>your Lunar New Year storyboard!</p>
+                </div>
+                <img class="storyboard-image" id="storyboardImage" style="display:none" onclick="openLightbox()">
+                <button class="regenerate-btn" id="regenerateBtn" onclick="regenerateStoryboard()">🔄
+                    Regenerate</button>
+            </div>
+        </main>
+
+        <!-- RIGHT SIDEBAR -->
+        <aside class="right-sidebar">
+            <div class="sidebar-section">
+                <button class="section-header" onclick="toggleSection('historyGrid', this)">
+                    <span><i data-lucide="clock" class="section-icon"></i> History</span>
+                    <span class="toggle-icon">−</span>
+                </button>
+                <div class="section-content" id="historyGrid">
+                    <div class="empty-state">No history yet</div>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <button class="section-header" onclick="toggleSection('referencesGrid', this)">
+                    <span><i data-lucide="image" class="section-icon"></i> References</span>
+                    <span class="toggle-icon">−</span>
+                </button>
+                <div class="section-content references-grid" id="referencesGrid">
+                    <div class="empty-state">Generated during creation</div>
+                </div>
+            </div>
+        </aside>
     </div>
-
-    <!-- Footer -->
-    <footer>
-        Made with ❤️ for Lunar New Year celebrations
-    </footer>
 
     <script>
         // Configuration
-        const API_BASE = 'http://localhost:8080';
+        const API_BASE = 'https://lunar-storyboard-backend-564440783008.asia-southeast1.run.app';
         const MIN_PANELS = 2;
         const MAX_PANELS = 6;
-        const MAX_SELECTIONS = 6;
 
         // State
         let keywords = [];
-        let selections = {}; // {keyword_id: count}
+        let selectedKeywords = new Set(); // Simple set of selected keyword IDs
         let panelCount = 2;
         let sessionId = null;
+        let currentImageB64 = null;
+        let currentStoryText = '';
+        let historyImages = [];
+        let referenceImages = {};
+
+        // Toggle collapsible sections in right sidebar
+        function toggleSection(contentId, headerBtn) {
+            const content = document.getElementById(contentId);
+            const toggleIcon = headerBtn.querySelector('.toggle-icon');
+            content.classList.toggle('collapsed');
+            toggleIcon.textContent = content.classList.contains('collapsed') ? '+' : '−';
+        }
+
+        // Lucide Icon mapping - maps keyword IDs to Lucide icon names
+        const lucideIconMap = {
+            'lion_dance': 'drama', 'dragon_dance': 'flame', 'firecrackers': 'zap',
+            'red_packet': 'gift', 'lanterns': 'lamp', 'dumplings': 'cookie',
+            'family_dinner': 'users', 'temple': 'landmark', 'plum_blossom': 'flower-2',
+            'tangerines': 'citrus', 'calligraphy': 'pen-tool', 'tea_ceremony': 'coffee',
+            'fan_dance': 'aperture', 'drums': 'drum', 'incense': 'flame-kindling',
+            'fireworks': 'sparkles', 'dragon': 'flame', 'phoenix': 'bird',
+            'lantern': 'lamp', 'red_envelope': 'gift', 'dumpling': 'cookie',
+            'noodles': 'soup', 'oranges': 'citrus', 'rice_cake': 'cake-slice',
+            'candy_box': 'candy', 'tea_cup': 'coffee', 'reunion_dinner': 'utensils-crossed',
+            'bamboo': 'leaf', 'kumquat_tree': 'tree-palm', 'gold_coins': 'coins',
+            'jade': 'gem', 'koi_fish': 'fish', 'lucky_cat': 'cat',
+            'drum': 'drum', 'couplets': 'scroll-text', 'paper_fan': 'sun',
+            'pig': 'piggy-bank', 'dog': 'dog', 'horse': 'guitar', 'moon': 'moon',
+            'koi': 'fish', 'spring_couplet': 'scroll-text', 'noodle': 'soup'
+        };
+
+        function getIconHTML(keywordId) {
+            const iconName = lucideIconMap[keywordId] || 'sparkles';
+            return `<i data-lucide="${iconName}" class="keyword-icon"></i>`;
+        }
+
+        // Legacy support
+        function getIconPath(keywordId) {
+            return getIconHTML(keywordId);
+        }
+
+        // Logging
+        function log(message, type = '') {
+            const logContent = document.getElementById('logContent');
+            const now = new Date();
+            const timestamp = now.toLocaleTimeString('en-US', { hour12: false });
+            const entry = document.createElement('div');
+            entry.className = 'log-entry' + (type ? ' ' + type : '');
+            entry.innerHTML = `<span class="timestamp">[${timestamp}]</span> ${message}`;
+            logContent.appendChild(entry);
+            logContent.scrollTop = logContent.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('logContent').innerHTML = '<div class="log-entry">Cleared.</div>';
+        }
 
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
-            loadKeywords();
-            updateUI();
+            fetchKeywords();
         });
 
-        // Load keywords from API
-        async function loadKeywords() {
+        // Fetch keywords and randomly select 2
+        async function fetchKeywords() {
             try {
-                const response = await fetch(`${API_BASE}/keywords/random`);
+                log('Loading keywords...', 'info');
+                const response = await fetch(`${API_BASE}/keywords/random?count=12`);
                 const data = await response.json();
                 keywords = data.keywords || [];
+
+                // Randomly select 2 keywords on init
+                if (keywords.length >= 2) {
+                    const shuffled = [...keywords].sort(() => 0.5 - Math.random());
+                    selectedKeywords.add(shuffled[0].id);
+                    selectedKeywords.add(shuffled[1].id);
+                }
+
                 renderKeywords();
+                updateUI();
+                log('Ready! 2 keywords pre-selected', 'success');
             } catch (error) {
+                log('Failed to load keywords', 'error');
                 showError('Failed to load keywords. Please refresh.');
             }
         }
 
-        // Render keyword cards
+        // Render keywords as clickable cards with Lucide icons
         function renderKeywords() {
-            const grid = document.getElementById('keywordsGrid');
-            grid.innerHTML = keywords.map(kw => `
-                <div class="keyword-card" id="kw-${kw.id}" onclick="toggleKeyword('${kw.id}')">
-                    <div class="keyword-badge" id="badge-${kw.id}">1</div>
-                    <div class="keyword-image">${kw.icon}</div>
-                    <div class="keyword-name">${kw.name}</div>
+            const list = document.getElementById('keywordsList');
+            list.innerHTML = keywords.map(kw => `
+                <div class="keyword-card ${selectedKeywords.has(kw.id) ? 'selected' : ''}" 
+                     data-id="${kw.id}" onclick="toggleKeyword('${kw.id}')">
+                    ${getIconHTML(kw.id)}
+                    <span>${kw.name}</span>
                 </div>
             `).join('');
+            // Initialize Lucide icons after rendering
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
         }
 
-        // Toggle keyword selection
-        function toggleKeyword(id) {
-            const currentCount = selections[id] || 0;
-            const totalSelected = Object.values(selections).reduce((a, b) => a + b, 0);
+        // Get max selection based on panel count
+        function getMaxSelection() {
+            const length = parseInt(document.getElementById('panelCount').value) || 2;
+            return length <= 2 ? 3 : 6;
+        }
 
-            if (currentCount > 0) {
-                // Deselect
-                selections[id] = currentCount - 1;
-                if (selections[id] === 0) delete selections[id];
-            } else if (totalSelected < MAX_SELECTIONS) {
-                // Select
-                selections[id] = 1;
+        // Toggle keyword selection with limit
+        function toggleKeyword(id) {
+            if (selectedKeywords.has(id)) {
+                selectedKeywords.delete(id);
+            } else {
+                // Check if at max selection
+                const maxSelection = getMaxSelection();
+                if (selectedKeywords.size >= maxSelection) {
+                    log(`Max ${maxSelection} keywords allowed for Length ${document.getElementById('panelCount').value}`, 'error');
+                    return;
+                }
+                selectedKeywords.add(id);
+            }
+
+            // Update card UI
+            const card = document.querySelector(`[data-id="${id}"]`);
+            if (card) {
+                card.classList.toggle('selected', selectedKeywords.has(id));
             }
 
             updateUI();
         }
 
-        // Increment keyword count
-        function incrementKeyword(id, event) {
-            event.stopPropagation();
-            const currentCount = selections[id] || 0;
-            const totalSelected = Object.values(selections).reduce((a, b) => a + b, 0);
-
-            if (totalSelected < MAX_SELECTIONS && currentCount < 3) {
-                selections[id] = currentCount + 1;
-                updateUI();
-            }
-        }
-
-        // Change panel count
-        function changePanelCount(delta) {
-            const newCount = panelCount + delta;
-            if (newCount >= MIN_PANELS && newCount <= MAX_PANELS) {
-                panelCount = newCount;
-                updateUI();
-            }
-        }
-
-        // Update all UI elements
+        // Update UI state
         function updateUI() {
-            const totalSelected = Object.values(selections).reduce((a, b) => a + b, 0);
+            panelCount = parseInt(document.getElementById('panelCount').value) || 2;
+            panelCount = Math.max(MIN_PANELS, Math.min(MAX_PANELS, panelCount));
+            document.getElementById('panelCount').value = panelCount;
 
-            // Update keyword cards
-            keywords.forEach(kw => {
-                const card = document.getElementById(`kw-${kw.id}`);
-                const badge = document.getElementById(`badge-${kw.id}`);
-                const count = selections[kw.id] || 0;
-
-                if (card) {
-                    card.classList.toggle('selected', count > 0);
-                }
-                if (badge) {
-                    badge.textContent = count;
-                    badge.style.display = count > 0 ? 'flex' : 'none';
-                }
-            });
-
-            // Update selection panel
-            const selectionItems = document.getElementById('selectionItems');
-            const selectedKeywords = Object.keys(selections).filter(id => selections[id] > 0);
-
-            if (selectedKeywords.length > 0) {
-                selectionItems.innerHTML = selectedKeywords.map(id => {
-                    const kw = keywords.find(k => k.id === id);
-                    const count = selections[id];
-                    return `
-                        <div class="selection-item">
-                            <span class="selection-icon">${kw?.icon || '📌'}</span>
-                            <div class="selection-bar">
-                                <div class="selection-bar-fill" style="width: ${(count / 3) * 100}%"></div>
-                            </div>
-                        </div>
-                    `;
-                }).join('');
-            } else {
-                selectionItems.innerHTML = '<div style="color: #999; font-size: 0.8rem;">No keywords selected</div>';
+            // Enforce selection limit when Length changes
+            const maxSelection = getMaxSelection();
+            if (selectedKeywords.size > maxSelection) {
+                const excess = selectedKeywords.size - maxSelection;
+                const keysToRemove = Array.from(selectedKeywords).slice(-excess);
+                keysToRemove.forEach(id => {
+                    selectedKeywords.delete(id);
+                    const card = document.querySelector(`[data-id="${id}"]`);
+                    if (card) card.classList.remove('selected');
+                });
+                log(`Reduced to ${maxSelection} keywords for Length ${panelCount}`, 'info');
             }
 
-            // Update selection status
-            const statusEl = document.getElementById('selectionStatus');
-            if (totalSelected >= panelCount) {
-                statusEl.innerHTML = `<span>✅</span> All ${panelCount} keywords selected!`;
-                statusEl.classList.remove('incomplete');
-            } else {
-                statusEl.innerHTML = `<span>🔘</span> Select ${panelCount - totalSelected} more keyword(s)`;
-                statusEl.classList.add('incomplete');
-            }
-
-            // Update panel count display
-            document.getElementById('panelCount').textContent = panelCount;
-            document.getElementById('decreaseBtn').disabled = panelCount <= MIN_PANELS;
-            document.getElementById('increaseBtn').disabled = panelCount >= MAX_PANELS;
-
-            // Update generate button
             const generateBtn = document.getElementById('generateBtn');
-            generateBtn.disabled = totalSelected < panelCount;
+            generateBtn.disabled = selectedKeywords.size < 1;
         }
 
         // Generate storyboard
         async function generateStoryboard() {
             const generateBtn = document.getElementById('generateBtn');
-            generateBtn.classList.add('loading');
             generateBtn.disabled = true;
+            generateBtn.classList.add('loading');
+            generateBtn.textContent = '⏳ Generating...';
+
+            const totalStart = performance.now();
+            log('═══ GENERATION STARTED ═══', 'info');
+            log(`Keywords: [${Array.from(selectedKeywords).join(', ')}], Panels: ${panelCount}`);
 
             try {
+                // Convert Set to object format expected by backend
+                const keywordsObj = {};
+                selectedKeywords.forEach(id => keywordsObj[id] = 1);
+
+                log('▶ Sending to AI backend...', 'info');
                 const response = await fetch(`${API_BASE}/generate-storyboard`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        keywords: selections,
+                        keywords: keywordsObj,
                         panelCount: panelCount
                     })
                 });
 
                 const data = await response.json();
+                log(`✓ Response received (${((performance.now() - totalStart) / 1000).toFixed(1)}s)`, 'success');
 
                 if (!response.ok) {
-                    throw new Error(data.error || 'Failed to generate storyboard');
+                    throw new Error(data.error || 'Generation failed');
                 }
 
                 sessionId = data.sessionId;
-                displayResults(data.storyboardImages);
+                displayResults(data);
+
+                const totalTime = ((performance.now() - totalStart) / 1000).toFixed(1);
+                log(`═══ COMPLETE ═══ (${totalTime}s)`, 'success');
 
             } catch (error) {
+                log(`✖ ERROR: ${error.message}`, 'error');
                 showError(error.message);
             } finally {
-                generateBtn.classList.remove('loading');
                 generateBtn.disabled = false;
+                generateBtn.classList.remove('loading');
+                generateBtn.textContent = '✨ Generate';
             }
         }
 
         // Display results
-        function displayResults(images) {
-            const resultsSection = document.getElementById('resultsSection');
-            const resultsGrid = document.getElementById('resultsGrid');
+        function displayResults(data) {
+            // Store data
+            currentImageB64 = data.storyboardImage;
+            currentStoryText = data.storyText || '';
 
-            resultsGrid.innerHTML = images.map((img, i) => `
-                <div class="result-panel">
-                    ${img.image
-                    ? `<img class="result-image" src="data:image/png;base64,${img.image}" alt="Panel ${i + 1}">`
-                    : `<div class="result-image" style="display:flex;align-items:center;justify-content:center;color:#999;">Failed</div>`
+            // Update Story Section
+            const storyTextEl = document.getElementById('storyText');
+            const storyToggleBtn = document.getElementById('storyToggleBtn');
+            const storyPanel = document.getElementById('storyPanel');
+
+            if (currentStoryText && storyTextEl) {
+                storyTextEl.textContent = currentStoryText;
+                if (storyToggleBtn) {
+                    storyToggleBtn.style.display = 'flex';
+                    // Ensure collapsed by default initially or if re-generating?
+                    // User said "Click to view", so keep it state-preserved or collapsed.
+                    // Let's reset to collapsed if new generation.
+                    storyPanel.classList.add('collapsed');
                 }
-                    <div class="result-caption">
-                        <span class="result-panel-number">${i + 1}</span>
-                        ${img.scene || 'Panel ' + (i + 1)}
-                    </div>
-                </div>
-            `).join('');
+            }
 
-            resultsSection.classList.add('show');
-            resultsSection.scrollIntoView({ behavior: 'smooth' });
+            // Show storyboard image
+            const placeholder = document.getElementById('placeholder');
+            const storyboardImg = document.getElementById('storyboardImage');
+            const regenerateBtn = document.getElementById('regenerateBtn');
+
+            if (placeholder) placeholder.style.display = 'none';
+            if (storyboardImg) {
+                storyboardImg.src = `data:image/png;base64,${currentImageB64}`;
+                storyboardImg.style.display = 'block';
+            }
+            if (regenerateBtn) regenerateBtn.classList.add('show');
+
+            // Add to history
+            addToHistory(currentImageB64);
+
+            // Display reference images
+            if (data.referenceImages) {
+                referenceImages = data.referenceImages;
+                displayReferenceImages(data.referenceImages);
+                log(`Reference images: ${Object.keys(data.referenceImages).join(', ')}`, 'info');
+            }
         }
 
-        // Generate again with same settings
-        async function generateAgain() {
-            if (!sessionId) {
-                showError('No session found. Please generate a new storyboard.');
+        // Display reference images in the right sidebar
+        function displayReferenceImages(refImages) {
+            const grid = document.getElementById('referencesGrid');
+            const entries = Object.entries(refImages);
+
+            if (entries.length === 0) {
+                grid.innerHTML = '<div class="empty-state">No references generated</div>';
                 return;
             }
 
-            const generateBtn = document.getElementById('generateBtn');
-            generateBtn.classList.add('loading');
+            grid.innerHTML = entries.map(([view, imgB64]) => `
+                <div class="reference-thumb" onclick="openLightboxWithImage('${imgB64}')" title="${view.replace('_', ' ')}">
+                    <img src="data:image/png;base64,${imgB64}" alt="${view}">
+                </div>
+            `).join('');
+        }
 
-            try {
-                const response = await fetch(`${API_BASE}/generate-again`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ sessionId })
-                });
+        // Open lightbox with specific image
+        function openLightboxWithImage(imgB64) {
+            document.getElementById('lightboxImage').src = `data:image/png;base64,${imgB64}`;
+            document.getElementById('lightbox').classList.add('show');
+        }
 
-                const data = await response.json();
+        // Add to history
+        function addToHistory(imageB64) {
+            historyImages.unshift(imageB64);
+            if (historyImages.length > 4) historyImages.pop();
 
-                if (!response.ok) {
-                    throw new Error(data.error || 'Failed to regenerate storyboard');
-                }
+            const grid = document.getElementById('historyGrid');
+            grid.innerHTML = historyImages.map((img, i) => `
+                <div class="history-thumb" onclick="loadFromHistory(${i})">
+                    <img src="data:image/png;base64,${img}" alt="History ${i + 1}">
+                </div>
+            `).join('');
+        }
 
-                displayResults(data.storyboardImages);
-
-            } catch (error) {
-                showError(error.message);
-            } finally {
-                generateBtn.classList.remove('loading');
+        // Load from history
+        function loadFromHistory(index) {
+            const img = historyImages[index];
+            if (img) {
+                document.getElementById('storyboardImage').src = `data:image/png;base64,${img}`;
+                currentImageB64 = img;
             }
         }
 
-        // Start over
-        function startOver() {
-            selections = {};
-            panelCount = 2;
-            sessionId = null;
-            document.getElementById('resultsSection').classList.remove('show');
-            updateUI();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+        // Regenerate storyboard
+        async function regenerateStoryboard() {
+            log('Regenerating with same settings...', 'info');
+            await generateStoryboard();
         }
 
-        // Show error modal
+        // Story panel controls
+        function toggleStoryPanel() {
+            const panel = document.getElementById('storyPanel');
+            if (panel) {
+                panel.classList.toggle('collapsed');
+            }
+        }
+
+        function copyStoryText() {
+            if (currentStoryText) {
+                navigator.clipboard.writeText(currentStoryText);
+                log('Story text copied!', 'success');
+            }
+        }
+
+        // Lightbox
+        function openLightbox() {
+            if (currentImageB64) {
+                document.getElementById('lightboxImage').src = `data:image/png;base64,${currentImageB64}`;
+                document.getElementById('lightbox').classList.add('show');
+            }
+        }
+
+        function closeLightbox() {
+            document.getElementById('lightbox').classList.remove('show');
+        }
+
+        function downloadImage() {
+            if (currentImageB64) {
+                const link = document.createElement('a');
+                link.href = `data:image/png;base64,${currentImageB64}`;
+                link.download = `lunar-storyboard-${Date.now()}.png`;
+                link.click();
+                log('Image downloaded!', 'success');
+            }
+        }
+
+        // Error handling
         function showError(message) {
-            document.getElementById('errorText').textContent = message;
-            document.getElementById('errorModal').classList.add('show');
+            document.getElementById('errorMessage').textContent = message;
             document.getElementById('errorOverlay').classList.add('show');
+            document.getElementById('errorModal').classList.add('show');
         }
 
-        // Hide error modal
         function hideError() {
-            document.getElementById('errorModal').classList.remove('show');
             document.getElementById('errorOverlay').classList.remove('show');
+            document.getElementById('errorModal').classList.remove('show');
         }
     </script>
 </body>

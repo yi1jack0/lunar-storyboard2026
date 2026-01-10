@@ -8,6 +8,7 @@ import json
 import base64
 import random
 import requests
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from flask import Flask, request, jsonify
 from flask_cors import CORS
@@ -42,7 +43,7 @@ GROK_API_KEY = os.environ.get('GROK_API_KEY')
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')
 
 GROK_API_URL = "https://api.x.ai/v1/chat/completions"
-GROK_VISION_MODEL = "grok-2-vision-latest"
+GROK_VISION_MODEL = "grok-4-1-fast-reasoning"
 GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image-preview:generateContent"
 
 # Base character image for storyboard generation
@@ -366,19 +367,16 @@ if GENAI_AVAILABLE:
 
 @app.route('/generate-story', methods=['POST'])
 def generate_story():
-    """Generate a kid-friendly story from storyboards using Gemini."""
+    """Generate a kid-friendly story from storyboards using Grok AI."""
     
-    if not GENAI_AVAILABLE:
-        return jsonify({'error': 'google-genai SDK not installed'}), 500
-    
-    if not GEMINI_API_KEY:
-        return jsonify({'error': 'GEMINI_API_KEY not configured'}), 500
+    if not GROK_API_KEY:
+        return jsonify({'error': 'GROK_API_KEY not configured'}), 500
     
     try:
         data = request.json
-        storyboards = data.get('storyboards', [])  # List of {keyword, icon, story} objects
+        storyboards = data.get('storyboards', [])
         panel_count = data.get('panelCount', len(storyboards))
-        character = data.get('character', 'A cheerful child')  # Character description
+        character = data.get('character', 'A cheerful child')
         
         if not storyboards:
             return jsonify({'error': 'No storyboards provided'}), 400
@@ -402,35 +400,61 @@ Requirements:
 - Create a fun, catchy title
 - The story should flow naturally from frame to frame
 
-Return a JSON object with a title and frames array."""
+Return ONLY a JSON object with this structure (no markdown):
+{{
+  "title": "Story Title",
+  "frames": [
+    {{
+      "panel_number": 1,
+      "scene": "original scene text",
+      "story_text": "narrative text for this frame"
+    }}
+  ]
+}}"""
 
-        # Initialize Gemini client
-        client = genai.Client(api_key=GEMINI_API_KEY)
+        # Call Grok API
+        headers = {
+            "Authorization": f"Bearer {GROK_API_KEY}",
+            "Content-Type": "application/json"
+        }
         
-        # Generate story with structured output
-        response = client.models.generate_content(
-            model="gemini-3-flash-preview",
-            contents=prompt,
-            config={
-                "response_mime_type": "application/json",
-                "response_json_schema": StoryResponse.model_json_schema(),
-            }
-        )
+        payload = {
+            "messages": [
+                {"role": "system", "content": "You are a creative children's book author. Return valid JSON only."},
+                {"role": "user", "content": prompt}
+            ],
+            # Use configured GROK_VISION_MODEL or fallback to grok-4-1-fast-reasoning
+            "model": GROK_VISION_MODEL if GROK_VISION_MODEL else "grok-4-1-fast-reasoning",
+            "stream": False,
+            "temperature": 0.7
+        }
         
-        # Parse and validate response
-        story_result = StoryResponse.model_validate_json(response.text)
+        # print(f"DEBUG: Calling Grok with model {payload['model']}")
+        response = requests.post(GROK_API_URL, headers=headers, json=payload)
+        response.raise_for_status()
+        
+        result = response.json()
+        content = result['choices'][0]['message']['content']
+        
+        # Clean up code blocks if present
+        if "```json" in content:
+            content = content.split("```json")[1].split("```")[0].strip()
+        elif "```" in content:
+            content = content.split("```")[1].split("```")[0].strip()
+            
+        story_data = json.loads(content)
         
         return jsonify({
             'success': True,
-            'title': story_result.title,
+            'title': story_data.get('title', 'My Lunar New Year Story'),
             'panels': [
                 {
-                    'panelNumber': f.panel_number,
-                    'scene': f.scene,
-                    'storyText': f.story_text,
-                    'icon': storyboards[f.panel_number - 1].get('icon', '') if f.panel_number <= len(storyboards) else ''
+                    'panelNumber': f.get('panel_number'),
+                    'scene': f.get('scene'),
+                    'storyText': f.get('story_text'),
+                    'icon': storyboards[f.get('panel_number', 0) - 1].get('icon', '') if f.get('panel_number', 0) <= len(storyboards) else ''
                 }
-                for f in story_result.frames
+                for f in story_data.get('frames', [])
             ]
         })
         
@@ -551,47 +575,34 @@ def analyze_story_with_grok(template_name: str, template_theme: str, story_block
         for i, sb in enumerate(story_blocks[:panel_count])
     ])
     
-    prompt = f"""You are a children's storybook illustrator planning camera shots for a {panel_count}-PANEL picture book.
+    prompt = f"""You are a children's storybook author and illustrator.
 
-IMPORTANT: This story has exactly {panel_count} panels/frames. Plan your narrative accordingly:
-- Panel 1: Introduction/Setup
-- {'Panel 2: Development' if panel_count >= 2 else ''}
-{'- Panel 3: Rising action' if panel_count >= 3 else ''}
-{'- Panel 4: Climax or turning point' if panel_count >= 4 else ''}
-{'- Panel 5: Resolution begins' if panel_count >= 5 else ''}
-{'- Panel 6: Conclusion/Happy ending' if panel_count >= 6 else ''}
-- Final Panel: Always end with a happy, satisfying conclusion
-
-Story Template: {template_name}
-Theme: {template_theme}
-
-The story shows a child character doing these activities across {panel_count} panels:
+FIRST: Write a cohesive story (max 300 words) using SIMPLE, DIRECT English.
+- Integrate ALL the following specific activities into the narrative:
 {activities}
+- Theme: {template_theme} / {template_name}
+- Tone: Kid-friendly, happy, positive. NO violence, fighting, killing, or scary elements.
+
+SECOND: Plan exactly {panel_count} panels that best visualize this story.
+- Select the {panel_count} most visually interesting moments from the story you wrote.
+- Plan the camera shots for these moments.
 
 Available camera views:
-- full_body: Shows entire character head to toe. Best for: running, jumping, dancing, walking, activities showing full movement
-- half_body: Waist up view. Best for: eating, reading, cooking, crafting, activities focused on hands/upper body
-- three_quarter: Shows 3/4 of body. Best for: conversations, playing games, versatile scenes
-- face_closeup: Focus on face only. Best for: emotions, reactions, discovering something, tasting food, blowing candles
-- profile: Side view of character. Best for: looking at something in distance, thoughtful moments, watching sunset
+- full_body: Shows entire character head to toe. Best for: running, jumping, dancing, walking
+- half_body: Waist up view. Best for: eating, reading, cooking, hands-on activities
+- three_quarter: Shows 3/4 of body. Best for: conversations, playing games
+- face_closeup: Focus on face only. Best for: emotions, reactions, tasting food
+- profile: Side view of character. Best for: looking in distance, thoughtful moments
 
-TASK: Plan camera shots for all {panel_count} panels:
-1. List the unique camera views needed (only list each view ONCE even if used multiple times)
-2. For each of the {panel_count} panels: the best camera view based on the ACTION, a child-friendly scene description, and the mood
-
-Think carefully about what would LOOK BEST visually for each action. For example:
-- "Eating dumplings" → half_body or face_closeup (we need to see hands and face, not legs)
-- "Running through garden" → full_body (need to see running motion)
-- "Blowing birthday candles" → face_closeup (focus on the magical moment)
-
-Return your response as JSON with this exact structure (you MUST have exactly {panel_count} frames in the array):
+TASK: Return your response as JSON with this exact structure:
 {{
+  "story_text": "The full story you wrote (max 300 words, simple english)",
   "unique_views": ["view1", "view2", ...],
   "panels": [
     {{
       "panel_number": 1,
       "view": "the_best_view",
-      "scene_description": "A cheerful child doing X with Y...",
+      "scene_description": "Detailed visual description of this specific moment",
       "mood": "joyful excitement",
       "reason": "Why this view works for this action"
     }}
@@ -709,12 +720,18 @@ def generate_single_image_with_gemini(prompt: str, reference_image_b64: str = No
     # Build contents array
     contents = []
     
-    # Add multiple reference images if provided
+    # Add multiple reference images if provided (deduplicated by content hash)
     if reference_images:
+        seen_hashes = set()
         for view_name, img_b64 in reference_images.items():
-            image_bytes = base64.b64decode(img_b64)
-            pil_image = Image.open(io.BytesIO(image_bytes))
-            contents.append(pil_image)
+            # Hash first 1000 chars of base64 to detect duplicates (faster than full hash)
+            img_hash = hash(img_b64[:1000]) if len(img_b64) > 1000 else hash(img_b64)
+            if img_hash not in seen_hashes:
+                seen_hashes.add(img_hash)
+                image_bytes = base64.b64decode(img_b64)
+                pil_image = Image.open(io.BytesIO(image_bytes))
+                contents.append(pil_image)
+        print(f"    → Reference images: {len(reference_images)} provided, {len(seen_hashes)} unique sent")
     # Fallback to single reference image
     elif reference_image_b64:
         image_bytes = base64.b64decode(reference_image_b64)
@@ -740,6 +757,9 @@ def generate_single_image_with_gemini(prompt: str, reference_image_b64: str = No
     # Extract image from response
     for part in response.parts:
         if hasattr(part, 'inline_data') and part.inline_data:
+            # Ensure we return base64 string, not raw bytes
+            if isinstance(part.inline_data.data, bytes):
+                return base64.b64encode(part.inline_data.data).decode('utf-8')
             return part.inline_data.data
         elif hasattr(part, 'as_image'):
             img = part.as_image()
@@ -781,11 +801,16 @@ def generate_storyboard():
             return jsonify({'error': 'No keywords provided'}), 400
         
         total_clicks = sum(keywords.values())
-        if total_clicks != panel_count:
-            return jsonify({'error': f'Keyword clicks ({total_clicks}) must equal panel count ({panel_count})'}), 400
+        if total_clicks < panel_count:
+            return jsonify({'error': f'Not enough keywords! Selected {total_clicks}, need at least {panel_count}'}), 400
         
         if panel_count < 2 or panel_count > 6:
             return jsonify({'error': 'Frame count must be between 2 and 6'}), 400
+        
+        # Generate session ID early for logging
+        session_id = session_cache.generate_session_id()
+        print(f"\n[{session_id}] ═══ NEW GENERATION REQUEST ═══")
+        print(f"[{session_id}] Keywords: {list(keywords.keys())}, Panels: {panel_count}")
         
         # Get template
         if template_id:
@@ -802,66 +827,150 @@ def generate_storyboard():
         design_elements = get_design_elements_for_keywords(keywords, seed)
         story_blocks = get_story_blocks_for_keywords(keywords, seed)[:panel_count]
         
+        # Log design elements for debugging
+        print(f"[{session_id}] Design elements ({len(design_elements)}): {design_elements}")
+        
         # Build design prompt
         design_prompt = f"""Add the following design elements to this character as clothing and accessories:
 {', '.join(design_elements)}
 
 Do not change any other elements of the image. Keep the character's face, hair color (silver/platinum), skin tone, body proportions, and all other features exactly the same."""
 
-        # Use Grok AI to analyze story and determine views
-        if use_grok:
-            grok_plan = analyze_story_with_grok(
-                template_name=template['name'],
-                template_theme=template['theme'],
-                story_blocks=story_blocks,
-                panel_count=panel_count
-            )
-        else:
-            # Fallback to template-based views
-            panel_specs = get_template_frames(template['template_id'], panel_count)
-            grok_plan = {
-                'unique_views': list(set(f['view'] for f in panel_specs)),
-                'panels': [
-                    {
-                        'panel_number': i + 1,
-                        'view': f['view'],
-                        'scene_description': f['description'].replace(f"[{f['slot']}]", story_blocks[i]['story'] if i < len(story_blocks) else ''),
-                        'mood': f['mood'],
-                        'reason': 'template-based'
-                    }
-                    for i, f in enumerate(panel_specs)
-                ]
-            }
+        # ========== PARALLEL PHASE 1: Grok Analysis + NewChar Creation ==========
+        print(f"[{session_id}] Parallel Phase 1: Starting Grok + NewChar...")
+        
+        # Define the NewChar prompt (needed for parallel execution)
+        newchar_prompt = f"""{design_prompt}
+
+Generate this character in a front view camera angle.
+Background: PLAIN WHITE BACKGROUND ONLY. ISOLATED CHARACTER.
+Lighting: Studio lighting, soft and even.
+Style: High quality 3D render, kid-friendly illustration style, warm expression."""
+
+        # Helper functions for parallel execution
+        def run_grok_analysis():
+            """Run Grok AI analysis in a thread."""
+            if use_grok:
+                return analyze_story_with_grok(
+                    template_name=template['name'],
+                    template_theme=template['theme'],
+                    story_blocks=story_blocks,
+                    panel_count=panel_count
+                )
+            else:
+                # Fallback to template-based views
+                panel_specs = get_template_frames(template['template_id'], panel_count)
+                return {
+                    'unique_views': list(set(f['view'] for f in panel_specs)),
+                    'panels': [
+                        {
+                            'panel_number': i + 1,
+                            'view': f['view'],
+                            'scene_description': f['description'].replace(f"[{f['slot']}]", story_blocks[i]['story'] if i < len(story_blocks) else ''),
+                            'mood': f['mood'],
+                            'reason': 'template-based'
+                        }
+                        for i, f in enumerate(panel_specs)
+                    ]
+                }
+        
+        def run_newchar_creation():
+            """Generate NewChar in a thread."""
+            try:
+                return generate_single_image_with_gemini(newchar_prompt, base_image_b64)
+            except Exception as e:
+                print(f"[{session_id}] ✗ NewChar failed: {e}, using fallback")
+                return base_image_b64
+        
+        # Execute both in parallel
+        grok_plan = None
+        newchar_image_b64 = None
+        
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            grok_future = executor.submit(run_grok_analysis)
+            newchar_future = executor.submit(run_newchar_creation)
+            
+            # Wait for both to complete
+            grok_plan = grok_future.result()
+            print(f"[{session_id}] ✓ Grok analysis complete")
+            
+            newchar_image_b64 = newchar_future.result()
+            print(f"[{session_id}] ✓ NewChar created")
         
         unique_views = grok_plan['unique_views']
         panel_plans = grok_plan['panels']
+        print(f"[{session_id}] Parallel Phase 1 complete: {len(unique_views)} raw views from Grok")
         
-        # Stage 1: Generate reference images ONLY for unique views (optimized!)
-        reference_images_by_view = {}
+        # ========== VIEW CLEANUP & VALIDATION ==========
+        # Valid camera views we support
+        VALID_VIEWS = {'full_body', 'half_body', 'three_quarter', 'face_closeup', 'profile', 'front', 'front_view', 'back'}
+        
+        # Views that NewChar already covers (no need to regenerate)
+        NEWCHAR_COVERS = {'front', 'front_view', 'facing_camera', 'full_body', 'half_body'}
+        
+        # Deduplicate and normalize views
+        seen = set()
+        cleaned_views = []
         for view in unique_views:
-            view_prompt = f"""{design_prompt}
-
-Generate this character in a {view.replace('_', ' ')} camera angle.
-Clean background, studio lighting, high quality render.
-Kid-friendly illustration style, soft colors, warm and friendly expression."""
-
-            try:
-                ref_image = generate_single_image_with_gemini(view_prompt, base_image_b64)
-                reference_images_by_view[view] = ref_image
-                print(f"✓ Generated reference image for view: {view}")
-            except Exception as e:
-                print(f"Reference image for {view} failed: {e}")
-                reference_images_by_view[view] = base_image_b64  # Fallback
+            view_lower = view.lower().strip()
+            if view_lower not in seen and view_lower in VALID_VIEWS:
+                seen.add(view_lower)
+                cleaned_views.append(view_lower)
+            elif view_lower not in seen:
+                print(f"[{session_id}] ⚠ Skipping invalid view: {view}")
         
-        print(f"Stage 1 complete: Generated {len(reference_images_by_view)} unique reference images")
+        print(f"[{session_id}] Cleaned views: {cleaned_views} (from {len(unique_views)} → {len(cleaned_views)})")
         
-        # Create session for Generate Again functionality
-        session_id = session_cache.create_session(
+        # ========== PARALLEL PHASE 2: Generate View References ==========
+        print(f"[{session_id}] Parallel Phase 2: Generating view refs...")
+        reference_images_by_view = {}
+        views_to_generate = []
+        
+        for view in cleaned_views:
+            if view in NEWCHAR_COVERS:
+                # Reuse newchar - it's already full_body/half_body/front
+                reference_images_by_view[view] = newchar_image_b64
+                print(f"[{session_id}] ✓ Reused NewChar for: {view}")
+            else:
+                views_to_generate.append(view)
+        
+        # Generate only views that need new angles (profile, back, three_quarter, face_closeup)
+        if views_to_generate:
+            def generate_view_ref(view):
+                """Generate a single view reference in a thread."""
+                view_prompt = f"""Generate this same character in a {view.replace('_', ' ')} camera angle.
+Keep the exact same clothing, accessories, and appearance.
+Background: PLAIN WHITE BACKGROUND ONLY. ISOLATED CHARACTER.
+Lighting: Studio lighting, soft and even.
+Style: High quality 3D render, kid-friendly illustration style, warm expression."""
+                try:
+                    return (view, generate_single_image_with_gemini(view_prompt, newchar_image_b64))
+                except Exception as e:
+                    print(f"[{session_id}] ✗ View {view} failed: {e}")
+                    return (view, newchar_image_b64)  # Fallback
+            
+            # Execute all views in parallel
+            with ThreadPoolExecutor(max_workers=len(views_to_generate)) as executor:
+                futures = [executor.submit(generate_view_ref, view) for view in views_to_generate]
+                for future in as_completed(futures):
+                    view, image = future.result()
+                    reference_images_by_view[view] = image
+                    print(f"[{session_id}] ✓ Generated view: {view}")
+        
+        # Always include newchar as 'front' for reference
+        if 'front' not in reference_images_by_view:
+            reference_images_by_view['front'] = newchar_image_b64
+        
+        print(f"[{session_id}] Parallel Phase 2 complete: {len(reference_images_by_view)} refs (generated {len(views_to_generate)} new)")
+        
+        # Create session for Generate Again functionality (reuse pre-generated session_id)
+        session_cache.create_session(
             reference_images=list(reference_images_by_view.values()),
             design_prompt=design_prompt,
             keywords=keywords,
             panel_count=panel_count,
-            view_assignments=[{'view': f['view'], 'panel_number': f['panel_number']} for f in panel_plans]
+            view_assignments=[{'view': f['view'], 'panel_number': f['panel_number']} for f in panel_plans],
+            session_id=session_id
         )
         
         # Store the view mapping in session metadata for regeneration
@@ -871,75 +980,63 @@ Kid-friendly illustration style, soft colors, warm and friendly expression."""
             'template': template
         })
         
-        # Stage 2: Generate final storyboard images using Grok's scene descriptions
-        storyboard_images = []
-        for i, panel_plan in enumerate(panel_plans):
-            story_block = story_blocks[i] if i < len(story_blocks) else story_blocks[-1]
-            view = panel_plan['view']
-            
-            # We now pass ALL reference images to give Gemini full context of the character
-            # The prompt specifically asks to use the correct view
-            
-            scene_prompt = f"""Generate this scene using the character from the provided reference images.
-You have been provided with reference images of the character in different angles.
-For this specific image, you MUST use the '{view.replace('_', ' ')}' angle.
-Refer to the "{view}" reference image primarily, but use others for consistent details (hair, clothing).
-
-Scene: {panel_plan['scene_description']}
-Mood: {panel_plan['mood']}
-
-Setting: Lunar New Year celebration, vibrant colors, festive atmosphere.
-Quality: 4K cinematic photography, detailed environment, warm lighting.
-Kid-friendly illustration style, soft and appealing.
-Preserve character appearance exactly from reference images."""
-
-            try:
-                # Pass the full dictionary of reference images
-                final_image = generate_single_image_with_gemini(
-                    prompt=scene_prompt, 
-                    reference_images=reference_images_by_view
-                )
-                
-                storyboard_images.append({
-                    'panel': i + 1,
-                    'image': final_image,
-                    'mimeType': 'image/png',
-                    'scene': panel_plan['scene_description'],
-                    'keyword': story_block['keyword'],
-                    'view': view,
-                    'mood': panel_plan['mood'],
-                    'reason': panel_plan.get('reason', '')
-                })
-                print(f"✓ Generated storyboard panel {i+1}/{panel_count}")
-            except Exception as e:
-                print(f"Storyboard image {i+1} failed: {e}")
-                storyboard_images.append({
-                    'panel': i + 1,
-                    'image': None,
-                    'error': str(e),
-                    'scene': panel_plan['scene_description'],
-                    'keyword': story_block['keyword'],
-                    'view': view,
-                    'mood': panel_plan['mood']
-                })
+        # Stage 2: Generate final storyboard as a SINGLE composite image
         
-        return jsonify({
-            'success': True,
-            'sessionId': session_id,
-            'storyboardImages': storyboard_images,
-            'panelCount': panel_count,
-            'storyBlocks': story_blocks,
-            'template': {
-                'id': template['template_id'],
-                'name': template['name'],
-                'theme': template['theme']
-            },
-            'grokAnalysis': {
-                'uniqueViews': unique_views,
-                'viewCount': len(unique_views),
-                'framePlans': panel_plans
-            }
-        })
+        # 1. Aspect Ratio is fixed to 16:9 as per requirements
+        aspect_ratio = "16:9"
+
+        # 2. Build a SINGLE prompt for the entire storyboard using the GROK STORY
+        story_text = grok_plan.get('story_text', '')
+        
+        scenes_prompt = ""
+        for i, panel_plan in enumerate(panel_plans):
+            scenes_prompt += f"Panel {i+1} ({panel_plan['view']}): {panel_plan['scene_description']} (Mood: {panel_plan['mood']})\n"
+
+        composite_prompt = f"""Generate a {panel_count} panel photo sequence.
+
+Story Context:
+{story_text}
+
+Content for each panel:
+{scenes_prompt}
+
+STYLE REQUIREMENTS:
+- Realistic photography
+- Clean lines, smooth surfaces, and idealized forms
+- Warm, soft lighting with gentle shadows
+- Rich, vibrant colors with Lunar New Year festive atmosphere
+
+Character Consistency:
+Use the provided reference images. The character appearance, clothing, and accessories in ALL panels MUST exactly match the reference images."""
+
+        try:
+            # Generate the single composite image
+            final_image_b64 = generate_single_image_with_gemini(
+                prompt=composite_prompt, 
+                reference_images=reference_images_by_view,
+                aspect_ratio=aspect_ratio,
+                resolution="2K"
+            )
+            
+            return jsonify({
+                'success': True,
+                'sessionId': session_id,
+                'storyboardImage': final_image_b64, # Single image
+                'panelCount': panel_count,
+                'storyBlocks': story_blocks,
+                'storyText': story_text,
+                'template': {
+                    'id': template['template_id'],
+                    'name': template['name'],
+                    'theme': template['theme']
+                },
+                'grokAnalysis': grok_plan,
+                'referenceImages': reference_images_by_view  # Dict of {view_name: base64_image}
+            })
+            
+        except Exception as e:
+            print(f"Storyboard generation failed: {e}")
+            return jsonify({'error': str(e), 'type': type(e).__name__}), 500
         
     except FileNotFoundError as e:
         return jsonify({'error': str(e)}), 500
@@ -1035,5 +1132,5 @@ if __name__ == '__main__':
     print("   POST /generate-again      - Regenerate with cached refs (Stage 2)")
     print("   POST /generate-image      - Generate single image")
     print("\n💡 Press Ctrl+C to stop\n")
-    app.run(debug=True, host='0.0.0.0', port=port)
+    app.run(debug=True, host='0.0.0.0', port=port, threaded=True)
 

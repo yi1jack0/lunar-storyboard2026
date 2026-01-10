@@ -14,12 +14,18 @@ SESSION_TTL_SECONDS = 30 * 60
 _sessions: Dict[str, Dict[str, Any]] = {}
 
 
+def generate_session_id() -> str:
+    """Generate a unique session ID (8 characters from UUID)."""
+    return str(uuid.uuid4())[:8]
+
+
 def create_session(
     reference_images: list,
     design_prompt: str,
     keywords: dict,
     panel_count: int,
-    view_assignments: list
+    view_assignments: list,
+    session_id: str = None
 ) -> str:
     """
     Create a new session with Stage 1 results.
@@ -30,11 +36,13 @@ def create_session(
         keywords: Dict of keyword_id -> click_count
         panel_count: Number of panels
         view_assignments: List of camera view assignments per frame
+        session_id: Optional pre-generated session ID
     
     Returns:
         session_id: Unique session identifier
     """
-    session_id = str(uuid.uuid4())[:8]
+    if session_id is None:
+        session_id = generate_session_id()
     
     _sessions[session_id] = {
         'reference_images': reference_images,
