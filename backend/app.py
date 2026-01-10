@@ -10,7 +10,8 @@ import random
 import requests
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from flask import Flask, request, jsonify
+import time
+from flask import Flask, request, jsonify, Response, stream_with_context
 from flask_cors import CORS
 from keywords import KEYWORDS, get_keyword, get_keyword_summary, get_all_keyword_ids
 import session_cache
@@ -775,225 +776,294 @@ def generate_single_image_with_gemini(prompt: str, reference_image_b64: str = No
 @app.route('/generate-storyboard', methods=['POST'])
 def generate_storyboard():
     """
-    Generate a complete storyboard from keywords and a story template.
-    
-    Pipeline:
-    1. Select story template (random or specified)
-    2. Get story blocks from keywords
-    3. Use Grok AI to analyze activities and determine unique views + scene descriptions
-    4. Generate reference images ONLY for unique views (optimized)
-    5. Generate final storyboard images with AI-enhanced scene descriptions
+    Generate a complete storyboard with streaming logs.
+    Returns NDJSON stream:
+    {"type": "log", "message": "..."}
+    {"type": "result", "data": {...}}
+    {"type": "error", "message": "..."}
     """
-    
     if not GEMINI_API_KEY:
         return jsonify({'error': 'GEMINI_API_KEY not configured'}), 500
     
+    # Capture request data before streaming
     try:
         data = request.json
         panel_count = data.get('panelCount', 2)
-        keywords = data.get('keywords', {})  # {keyword_id: count}
-        template_id = data.get('templateId')  # Optional - uses random if not provided
+        keywords = data.get('keywords', {})
+        template_id = data.get('templateId')
         seed = data.get('seed')
-        use_grok = data.get('useGrokAI', True)  # Can disable Grok for testing
-        
-        # Validate
-        if not keywords:
-            return jsonify({'error': 'No keywords provided'}), 400
-        
-        total_clicks = sum(keywords.values())
-        if total_clicks < panel_count:
-            return jsonify({'error': f'Not enough keywords! Selected {total_clicks}, need at least {panel_count}'}), 400
-        
-        if panel_count < 2 or panel_count > 6:
-            return jsonify({'error': 'Frame count must be between 2 and 6'}), 400
-        
-        # Generate session ID early for logging
-        session_id = session_cache.generate_session_id()
-        print(f"\n[{session_id}] ═══ NEW GENERATION REQUEST ═══")
-        print(f"[{session_id}] Keywords: {list(keywords.keys())}, Panels: {panel_count}")
-        
-        # Get template
-        if template_id:
-            template = get_template(template_id)
-            if not template:
-                return jsonify({'error': f'Template {template_id} not found'}), 400
-        else:
-            template = get_random_template()
-        
-        # Load base character
-        base_image_b64 = load_base_character_image()
-        
-        # Get design elements and story blocks
-        design_elements = get_design_elements_for_keywords(keywords, seed)
-        story_blocks = get_story_blocks_for_keywords(keywords, seed)[:panel_count]
-        
-        # Log design elements for debugging
-        print(f"[{session_id}] Design elements ({len(design_elements)}): {design_elements}")
-        
-        # Build design prompt
-        design_prompt = f"""Add the following design elements to this character as clothing and accessories:
-{', '.join(design_elements)}
+        use_grok = data.get('useGrokAI', True)
+    except Exception as e:
+        return jsonify({'error': 'Invalid JSON'}), 400
 
-Do not change any other elements of the image. Keep the character's face, hair color (silver/platinum), skin tone, body proportions, and all other features exactly the same."""
+    def generate_stream():
+        try:
+            # --- Validation ---
+            if not keywords:
+                yield json.dumps({'type': 'error', 'message': 'No keywords provided'}) + '\n'
+                return
+            
+            total_clicks = sum(keywords.values())
+            if total_clicks < 2:
+                yield json.dumps({'type': 'error', 'message': 'Please select at least 2 keywords'}) + '\n'
+                return
+            
+            if panel_count < 2 or panel_count > 6:
+                yield json.dumps({'type': 'error', 'message': 'Frame count must be between 2 and 6'}) + '\n'
+                return
 
-        # ========== PARALLEL PHASE 1: Grok Analysis + NewChar Creation ==========
-        print(f"[{session_id}] Parallel Phase 1: Starting Grok + NewChar...")
-        
-        # Define the NewChar prompt (needed for parallel execution)
-        newchar_prompt = f"""{design_prompt}
-
-Generate this character in a front view camera angle.
-Background: PLAIN WHITE BACKGROUND ONLY. ISOLATED CHARACTER.
-Lighting: Studio lighting, soft and even.
-Style: High quality 3D render, kid-friendly illustration style, warm expression."""
-
-        # Helper functions for parallel execution
-        def run_grok_analysis():
-            """Run Grok AI analysis in a thread."""
-            if use_grok:
-                return analyze_story_with_grok(
-                    template_name=template['name'],
-                    template_theme=template['theme'],
-                    story_blocks=story_blocks,
-                    panel_count=panel_count
-                )
+            # --- Setup ---
+            session_id = session_cache.generate_session_id()
+            yield json.dumps({'type': 'log', 'message': f'Request Started [ID: {session_id}]', 'level': 'info'}) + '\n'
+            
+            # Template
+            if template_id:
+                template = get_template(template_id)
+                if not template:
+                    yield json.dumps({'type': 'error', 'message': f'Template {template_id} not found'}) + '\n'
+                    return
             else:
-                # Fallback to template-based views
-                panel_specs = get_template_frames(template['template_id'], panel_count)
-                return {
-                    'unique_views': list(set(f['view'] for f in panel_specs)),
-                    'panels': [
-                        {
-                            'panel_number': i + 1,
-                            'view': f['view'],
-                            'scene_description': f['description'].replace(f"[{f['slot']}]", story_blocks[i]['story'] if i < len(story_blocks) else ''),
-                            'mood': f['mood'],
-                            'reason': 'template-based'
-                        }
-                        for i, f in enumerate(panel_specs)
-                    ]
-                }
-        
-        def run_newchar_creation():
-            """Generate NewChar in a thread."""
-            try:
-                return generate_single_image_with_gemini(newchar_prompt, base_image_b64)
-            except Exception as e:
-                print(f"[{session_id}] ✗ NewChar failed: {e}, using fallback")
-                return base_image_b64
-        
-        # Execute both in parallel
-        grok_plan = None
-        newchar_image_b64 = None
-        
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            grok_future = executor.submit(run_grok_analysis)
-            newchar_future = executor.submit(run_newchar_creation)
+                template = get_random_template()
             
-            # Wait for both to complete
-            grok_plan = grok_future.result()
-            print(f"[{session_id}] ✓ Grok analysis complete")
+            yield json.dumps({'type': 'log', 'message': f'Selected Template: {template["name"]}', 'level': 'info'}) + '\n'
+
+            # Resources
+            base_image_b64 = load_base_character_image()
+            design_elements = get_design_elements_for_keywords(keywords, seed)
+            story_blocks = get_story_blocks_for_keywords(keywords, seed)[:panel_count]
             
-            newchar_image_b64 = newchar_future.result()
-            print(f"[{session_id}] ✓ NewChar created")
-        
-        unique_views = grok_plan['unique_views']
-        panel_plans = grok_plan['panels']
-        print(f"[{session_id}] Parallel Phase 1 complete: {len(unique_views)} raw views from Grok")
-        
-        # ========== VIEW CLEANUP & VALIDATION ==========
-        # Valid camera views we support
-        VALID_VIEWS = {'full_body', 'half_body', 'three_quarter', 'face_closeup', 'profile', 'front', 'front_view', 'back'}
-        
-        # Views that NewChar already covers (no need to regenerate)
-        NEWCHAR_COVERS = {'front', 'front_view', 'facing_camera', 'full_body', 'half_body'}
-        
-        # Deduplicate and normalize views
-        seen = set()
-        cleaned_views = []
-        for view in unique_views:
-            view_lower = view.lower().strip()
-            if view_lower not in seen and view_lower in VALID_VIEWS:
-                seen.add(view_lower)
-                cleaned_views.append(view_lower)
-            elif view_lower not in seen:
-                print(f"[{session_id}] ⚠ Skipping invalid view: {view}")
-        
-        print(f"[{session_id}] Cleaned views: {cleaned_views} (from {len(unique_views)} → {len(cleaned_views)})")
-        
-        # ========== PARALLEL PHASE 2: Generate View References ==========
-        print(f"[{session_id}] Parallel Phase 2: Generating view refs...")
-        reference_images_by_view = {}
-        views_to_generate = []
-        
-        for view in cleaned_views:
-            if view in NEWCHAR_COVERS:
-                # Reuse newchar - it's already full_body/half_body/front
-                reference_images_by_view[view] = newchar_image_b64
-                print(f"[{session_id}] ✓ Reused NewChar for: {view}")
+            design_prompt = f"Add elements: {', '.join(design_elements)}. Keep base char consistent."
+            yield json.dumps({'type': 'log', 'message': f'Design: {", ".join(design_elements)}', 'level': 'info'}) + '\n'
+            
+            # --- Phase 1: Grok Analysis + Speculative Parallel Generation ---
+            yield json.dumps({'type': 'log', 'message': 'Phase 1: Analyzing Story & Speculative Generation...', 'level': 'info'}) + '\n'
+            
+            grok_plan = None
+            newchar_img = None
+            
+            speculative_views = ['three_quarter', 'profile', 'back']
+            reference_images_by_view = {} 
+
+            newchar_prompt = f"{design_prompt}, Studio lighting, 3D render style, white background."
+
+            # --- Event-Driven Task Tracker ---
+            
+            # 1. Initialize with only the completed Design task
+            task_tracker = {
+                'design': {'name': 'Design Analysis', 'model': 'algorithm', 'status': 'completed', 'duration': '0.1s'}
+            }
+            task_start_times = {}
+
+            # Helper to yield full status update
+            def yield_status():
+                return json.dumps({'type': 'progress_update', 'tasks': list(task_tracker.values())}) + '\n'
+
+            # Helper to register and announce a started task
+            def task_start(key, name, model):
+                task_tracker[key] = {'name': name, 'model': model, 'status': 'running'}
+                task_start_times[key] = time.time()
+                return yield_status()
+
+            # Helper to mark task complete
+            def task_complete(key):
+                if key in task_start_times:
+                    duration = time.time() - task_start_times[key]
+                    task_tracker[key]['duration'] = f"{duration:.1f}s"
+                task_tracker[key]['status'] = 'completed'
+
+            # Helper to mark task failed
+            def task_failed(key):
+                task_tracker[key]['status'] = 'failed'
+
+            yield yield_status()
+
+            with ThreadPoolExecutor(max_workers=5) as executor:
+                # 1. Grok (Launch & Announce)
+                future_grok = None
+                if use_grok:
+                    yield task_start('grok', 'Story Analysis', 'grok-4-1')
+                    future_grok = executor.submit(analyze_story_with_grok, template['name'], template['theme'], story_blocks, panel_count)
+                
+                # 2. NewChar (Launch & Announce)
+                yield task_start('newchar', 'Char Align (Front)', 'gemini-3-pro')
+                future_newchar = executor.submit(generate_single_image_with_gemini, newchar_prompt, base_image_b64, None, "1:1")
+                
+                # --- Wait for NewChar (while monitoring Grok) ---
+                newchar_done = False
+                completed_futures = set()
+                newchar_img = None
+                
+                while not newchar_done:
+                    if future_newchar.done():
+                        newchar_done = True
+                        try:
+                            newchar_img = future_newchar.result()
+                            if newchar_img:
+                                reference_images_by_view['front'] = newchar_img
+                            task_complete('newchar')
+                        except Exception as e:
+                            print(f"NewChar failed: {e}")
+                            task_failed('newchar')
+                        completed_futures.add(future_newchar)
+                    
+                    if future_grok and future_grok.done() and future_grok not in completed_futures:
+                        completed_futures.add(future_grok)
+                        try:
+                            grok_plan = future_grok.result()
+                            task_complete('grok')
+                        except Exception as e:
+                            task_failed('grok')
+                            
+                    if not newchar_done:
+                        yield yield_status()
+                        time.sleep(2.0)
+
+                # 3. Speculative (Launch using NewChar result)
+                # Use newchar_img if available, else fallback to base_image_b64
+                source_img = newchar_img if newchar_img else base_image_b64
+                spec_futures = {}
+                
+                for view in speculative_views:
+                    task_key = f'spec_{view}'
+                    yield task_start(task_key, f'Ref View ({view})', 'gemini-3-pro')
+                    
+                    p = f"Character reference sheet, {view} view. {design_prompt}"
+                    f = executor.submit(generate_single_image_with_gemini, p, source_img, None, "1:1")
+                    spec_futures[f] = view
+
+                # Watch remaining futures (Speculative + Grok if not done)
+                future_map = {}
+                if future_grok: future_map[future_grok] = 'grok'
+                for f, v in spec_futures.items():
+                    future_map[f] = f'spec_{v}'
+
+                futures_to_watch = list(future_map.keys())
+                
+                while not all(f.done() for f in futures_to_watch):
+                    for f in futures_to_watch:
+                        if f.done() and f not in completed_futures:
+                            completed_futures.add(f)
+                            key = future_map[f]
+                            try: 
+                                f.result()
+                                task_complete(key)
+                            except Exception as e:
+                                task_failed(key)
+                    yield yield_status()
+                    time.sleep(2.0) 
+                
+                # Final Cleanup
+                for f in futures_to_watch:
+                    if f not in completed_futures:
+                        key = future_map[f]
+                        try: 
+                            f.result()
+                            task_complete(key)
+                        except:
+                            task_failed(key)
+                yield yield_status()
+
+                # Collect Results
+                if future_grok and not grok_plan:
+                     try: grok_plan = future_grok.result()
+                     except: pass
+                
+                for f, view in spec_futures.items():
+                    if f.done():
+                        try:
+                            img = f.result()
+                            reference_images_by_view[view] = img
+                        except: pass
+            
+            # ... Fallback logic ...
+            if not grok_plan or 'unique_views' not in grok_plan:
+                 if not grok_plan:
+                     grok_plan = {'story_text': '', 'unique_views': ['three_quarter'], 'panels': []}
+            
+            required_views = grok_plan.get('unique_views', []) if grok_plan else []
+            final_panels_plan = grok_plan.get('panels', []) if grok_plan else []
+            story_text = grok_plan.get('story_text', '') if grok_plan else ''
+            
+            if not required_views: required_views = ['three_quarter']
+
+            # --- Phase 2: Missing Views ---
+            # User Request: Skip explicit generation for 'full_body', 'half_body', and 'face_closeup'
+            ignored_deltas = ['full_body', 'half_body', 'face_closeup']
+            missing_views = [v for v in required_views if v not in reference_images_by_view and v not in ignored_deltas]
+            
+            if missing_views:
+                yield json.dumps({'type': 'log', 'message': f'Phase 2: Generating {len(missing_views)} Delta Views', 'level': 'info'}) + '\n'
+                
+                # Add Phase 2 tasks to tracker
+                phase2_futures = {}
+                with ThreadPoolExecutor(max_workers=3) as executor:
+                    for view in missing_views:
+                        task_key = f'delta_{view}'
+                        # Launch & Announce
+                        yield task_start(task_key, f'Delta View ({view})', 'gemini-3-pro')
+                        
+                        p = f"Character reference sheet, {view} view. {design_prompt}"
+                        ref_img = newchar_img if newchar_img else base_image_b64
+                        f = executor.submit(generate_single_image_with_gemini, p, ref_img, None, "1:1")
+                        phase2_futures[f] = task_key
+                    
+                    while not all(f.done() for f in phase2_futures):
+                        for f, key in phase2_futures.items():
+                             if f.done():
+                                try: 
+                                    f.result()
+                                    task_complete(key)
+                                except:
+                                    task_failed(key)
+                        yield yield_status()
+                        time.sleep(2.0)
+                    
+                    for f, view in zip(phase2_futures.keys(), missing_views):
+                        try:
+                            img = f.result()
+                            reference_images_by_view[view] = img
+                            task_complete(phase2_futures[f])
+                        except:
+                            task_failed(phase2_futures[f])
+                    yield yield_status()
+            
             else:
-                views_to_generate.append(view)
-        
-        # Generate only views that need new angles (profile, back, three_quarter, face_closeup)
-        if views_to_generate:
-            def generate_view_ref(view):
-                """Generate a single view reference in a thread."""
-                view_prompt = f"""Generate this same character in a {view.replace('_', ' ')} camera angle.
-Keep the exact same clothing, accessories, and appearance.
-Background: PLAIN WHITE BACKGROUND ONLY. ISOLATED CHARACTER.
-Lighting: Studio lighting, soft and even.
-Style: High quality 3D render, kid-friendly illustration style, warm expression."""
-                try:
-                    return (view, generate_single_image_with_gemini(view_prompt, newchar_image_b64))
-                except Exception as e:
-                    print(f"[{session_id}] ✗ View {view} failed: {e}")
-                    return (view, newchar_image_b64)  # Fallback
+                 yield json.dumps({'type': 'log', 'message': 'Phase 2 Skipped (All views ready!)', 'level': 'success'}) + '\n'
+
+            # ... Session Creation ... (No change needed)
+
+            # Create session for Generate Again functionality
+            session_cache.create_session(
+                reference_images=list(reference_images_by_view.values()),
+                design_prompt=design_prompt,
+                keywords=keywords,
+                panel_count=panel_count,
+                view_assignments=[{'view': f['view'], 'panel_number': f['panel_number']} for f in final_panels_plan],
+                session_id=session_id
+            )
+            session_cache.update_session_metadata(session_id, {
+                'reference_images_by_view': reference_images_by_view,
+                'panel_plans': final_panels_plan,
+                'template': template
+            })
+
+            # --- Phase 3: Composite (Gemini) ---
+            yield json.dumps({'type': 'log', 'message': 'Phase 3: Composing Final Storyboard...', 'level': 'info'}) + '\n'
             
-            # Execute all views in parallel
-            with ThreadPoolExecutor(max_workers=len(views_to_generate)) as executor:
-                futures = [executor.submit(generate_view_ref, view) for view in views_to_generate]
-                for future in as_completed(futures):
-                    view, image = future.result()
-                    reference_images_by_view[view] = image
-                    print(f"[{session_id}] ✓ Generated view: {view}")
-        
-        # Always include newchar as 'front' for reference
-        if 'front' not in reference_images_by_view:
-            reference_images_by_view['front'] = newchar_image_b64
-        
-        print(f"[{session_id}] Parallel Phase 2 complete: {len(reference_images_by_view)} refs (generated {len(views_to_generate)} new)")
-        
-        # Create session for Generate Again functionality (reuse pre-generated session_id)
-        session_cache.create_session(
-            reference_images=list(reference_images_by_view.values()),
-            design_prompt=design_prompt,
-            keywords=keywords,
-            panel_count=panel_count,
-            view_assignments=[{'view': f['view'], 'panel_number': f['panel_number']} for f in panel_plans],
-            session_id=session_id
-        )
-        
-        # Store the view mapping in session metadata for regeneration
-        session_cache.update_session_metadata(session_id, {
-            'reference_images_by_view': reference_images_by_view,
-            'panel_plans': panel_plans,
-            'template': template
-        })
-        
-        # Stage 2: Generate final storyboard as a SINGLE composite image
-        
-        # 1. Aspect Ratio is fixed to 16:9 as per requirements
-        aspect_ratio = "16:9"
+            # Start Composite Task
+            yield task_start('composite', 'Final Composite', 'gemini-3-pro')
 
-        # 2. Build a SINGLE prompt for the entire storyboard using the GROK STORY
-        story_text = grok_plan.get('story_text', '')
-        
-        scenes_prompt = ""
-        for i, panel_plan in enumerate(panel_plans):
-            scenes_prompt += f"Panel {i+1} ({panel_plan['view']}): {panel_plan['scene_description']} (Mood: {panel_plan['mood']})\n"
+            aspect_ratio = "16:9"
+            
+            scenes_prompt = ""
+            for i, panel_plan in enumerate(final_panels_plan):
+                view_type = panel_plan.get('view', 'three_quarter')
+                scene_description = panel_plan.get('scene_description', story_blocks[i]['story'] if i < len(story_blocks) else 'A festive scene.')
+                mood = panel_plan.get('mood', 'joyful')
+                scenes_prompt += f"Panel {i+1} ({view_type}): {scene_description} (Mood: {mood})\n"
 
-        composite_prompt = f"""Generate a {panel_count} panel photo sequence.
-
+            composite_prompt = f"""Generate a {panel_count} panel photo sequence.
+ 
 Story Context:
 {story_text}
 
@@ -1009,39 +1079,40 @@ STYLE REQUIREMENTS:
 Character Consistency:
 Use the provided reference images. The character appearance, clothing, and accessories in ALL panels MUST exactly match the reference images."""
 
-        try:
-            # Generate the single composite image
-            final_image_b64 = generate_single_image_with_gemini(
-                prompt=composite_prompt, 
-                reference_images=reference_images_by_view,
-                aspect_ratio=aspect_ratio,
-                resolution="2K"
-            )
-            
-            return jsonify({
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future_final = executor.submit(generate_single_image_with_gemini, composite_prompt, None, reference_images_by_view, aspect_ratio, "2K")
+                
+                waited = 0
+                while not future_final.done():
+                    yield json.dumps({'type': 'log', 'message': f'Rendering final image... ({waited}s)', 'level': 'debug'}) + '\n'
+                    time.sleep(2) # Final render is slow, 2s is fine
+                    waited += 2
+                
+                final_image_b64 = future_final.result()
+                task_complete('composite')
+                yield yield_status()
+
+            # --- Final Result ---
+            result_data = {
                 'success': True,
                 'sessionId': session_id,
-                'storyboardImage': final_image_b64, # Single image
+                'storyboardImage': final_image_b64,
                 'panelCount': panel_count,
                 'storyBlocks': story_blocks,
                 'storyText': story_text,
-                'template': {
-                    'id': template['template_id'],
-                    'name': template['name'],
-                    'theme': template['theme']
-                },
+                'template': {'id': template['template_id'], 'name': template['name'], 'theme': template['theme']},
                 'grokAnalysis': grok_plan,
-                'referenceImages': reference_images_by_view  # Dict of {view_name: base64_image}
-            })
+                'referenceImages': reference_images_by_view
+            }
             
+            yield json.dumps({'type': 'result', 'data': result_data}) + '\n'
+            yield json.dumps({'type': 'log', 'message': 'Generation Complete!', 'level': 'success'}) + '\n'
+
         except Exception as e:
-            print(f"Storyboard generation failed: {e}")
-            return jsonify({'error': str(e), 'type': type(e).__name__}), 500
-        
-    except FileNotFoundError as e:
-        return jsonify({'error': str(e)}), 500
-    except Exception as e:
-        return jsonify({'error': str(e), 'type': type(e).__name__}), 500
+            print(f"Stream Error: {e}")
+            yield json.dumps({'type': 'error', 'message': str(e)}) + '\n'
+
+    return Response(stream_with_context(generate_stream()), mimetype='application/x-ndjson')
 
 
 @app.route('/generate-again', methods=['POST'])

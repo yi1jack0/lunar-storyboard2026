@@ -305,7 +305,6 @@
 
         .story-panel {
             width: 100%;
-            max-width: 600px;
             background: var(--bg-cream);
             border: 1px solid var(--gold);
             border-radius: 12px;
@@ -447,8 +446,107 @@
             background: rgba(45, 24, 16, 0.05);
             border-radius: 12px;
             overflow: hidden;
-            font-family: 'Consolas', monospace;
             font-size: 0.8rem;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .log-content {
+            flex: 1;
+            padding: 1rem;
+            overflow-y: auto;
+            max-height: 200px;
+            /* Limit height */
+        }
+
+        .log-summary {
+            background: rgba(255, 255, 255, 0.5);
+            padding: 8px 12px;
+            font-size: 0.85rem;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            border-top: 1px solid rgba(45, 24, 16, 0.1);
+            min-height: 40px;
+            align-items: center;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 8px;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.8);
+            color: #666;
+            font-size: 0.75rem;
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        .status-badge.running {
+            background: #fff3e0;
+            /* Pale orange */
+            color: #e65100;
+            border-color: #ffe0b2;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.7;
+            }
+
+            100% {
+                opacity: 1;
+            }
+        }
+
+        .status-badge.completed {
+            background: #e8f5e9;
+            color: #2e7d32;
+            border-color: #a5d6a7;
+        }
+
+        .status-badge.failed {
+            background: #ffebee;
+            color: #c62828;
+            border-color: #ef9a9a;
+        }
+
+        .model-tag {
+            font-size: 0.65rem;
+            opacity: 0.8;
+            background: rgba(0, 0, 0, 0.05);
+            padding: 2px 4px;
+            border-radius: 3px;
+            text-transform: uppercase;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+
+        .duration-tag {
+            font-size: 0.65rem;
+            color: #666;
+            background: rgba(0, 0, 0, 0.03);
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-family: monospace;
+        }
+
+        .model-tag {
+            font-size: 0.65rem;
+            opacity: 0.8;
+            background: rgba(0, 0, 0, 0.05);
+            padding: 2px 4px;
+            border-radius: 3px;
+            text-transform: uppercase;
+            font-weight: 700;
+            letter-spacing: 0.5px;
         }
 
         .log-header {
@@ -908,6 +1006,9 @@
                 <div class="log-content" id="logContent">
                     <div class="log-entry">Ready...</div>
                 </div>
+                <div class="log-summary" id="logSummary" style="display:none">
+                    <!-- Dynamic Badges -->
+                </div>
             </div>
         </aside>
 
@@ -1048,7 +1149,7 @@
         async function fetchKeywords() {
             try {
                 log('Loading keywords...', 'info');
-                const response = await fetch(`${API_BASE}/keywords/random?count=12`);
+                const response = await fetch(`${API_BASE}/keywords/random?count=6`);
                 const data = await response.json();
                 keywords = data.keywords || [];
 
@@ -1084,10 +1185,9 @@
             }
         }
 
-        // Get max selection based on panel count
+        // Get max selection
         function getMaxSelection() {
-            const length = parseInt(document.getElementById('panelCount').value) || 2;
-            return length <= 2 ? 3 : 6;
+            return 6;
         }
 
         // Toggle keyword selection with limit
@@ -1136,12 +1236,50 @@
             generateBtn.disabled = selectedKeywords.size < 1;
         }
 
+        // Update Log Summary UI
+        function updateLogSummary(tasks) {
+            const container = document.getElementById('logSummary');
+            if (!container) return;
+
+            container.style.display = tasks && tasks.length ? 'flex' : 'none';
+            if (!tasks || !tasks.length) return;
+
+            container.innerHTML = tasks.map(t => {
+                let icon = '⏳';
+                let statusClass = 'running';
+                let durationHtml = '';
+
+                if (t.status === 'completed') {
+                    icon = '✅';
+                    statusClass = 'completed';
+                    if (t.duration) {
+                        durationHtml = `<span class="duration-tag">${t.duration}</span>`;
+                    }
+                }
+                if (t.status === 'failed') {
+                    icon = '❌';
+                    statusClass = 'failed';
+                }
+
+                return `
+                    <div class="status-badge ${statusClass}">
+                        <span>${icon} ${t.name}</span>
+                        ${durationHtml}
+                        <span class="model-tag">${t.model}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
         // Generate storyboard
         async function generateStoryboard() {
             const generateBtn = document.getElementById('generateBtn');
+            const summaryContainer = document.getElementById('logSummary');
+
             generateBtn.disabled = true;
             generateBtn.classList.add('loading');
             generateBtn.textContent = '⏳ Generating...';
+            if (summaryContainer) summaryContainer.innerHTML = ''; // Clear summary
 
             const totalStart = performance.now();
             log('═══ GENERATION STARTED ═══', 'info');
@@ -1158,22 +1296,60 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         keywords: keywordsObj,
-                        panelCount: panelCount
+                        panelCount: panelCount,
+                        useGrokAI: true
                     })
                 });
 
-                const data = await response.json();
-                log(`✓ Response received (${((performance.now() - totalStart) / 1000).toFixed(1)}s)`, 'success');
-
                 if (!response.ok) {
-                    throw new Error(data.error || 'Generation failed');
+                    const text = await response.text();
+                    try {
+                        const err = JSON.parse(text);
+                        throw new Error(err.error || `Server Error ${response.status}`);
+                    } catch (e) {
+                        if (e.message && e.message !== 'Unexpected token') throw e;
+                        throw new Error(`Server Error ${response.status}`);
+                    }
                 }
 
-                sessionId = data.sessionId;
-                displayResults(data);
+                // Stream Reader
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
 
-                const totalTime = ((performance.now() - totalStart) / 1000).toFixed(1);
-                log(`═══ COMPLETE ═══ (${totalTime}s)`, 'success');
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop(); // Keep partial line
+
+                    for (const line of lines) {
+                        if (!line.trim()) continue;
+                        try {
+                            const msg = JSON.parse(line);
+                            if (msg.type === 'log') {
+                                log(msg.message, msg.level || 'info');
+                            } else if (msg.type === 'progress_update') {
+                                updateLogSummary(msg.tasks);
+                            } else if (msg.type === 'result') {
+                                sessionId = msg.data.sessionId;
+                                displayResults(msg.data);
+                                const totalTime = ((performance.now() - totalStart) / 1000).toFixed(1);
+                                log(`═══ COMPLETE ═══ (${totalTime}s)`, 'success');
+                            } else if (msg.type === 'error') {
+                                throw new Error(msg.message);
+                            }
+                        } catch (e) {
+                            if (e instanceof SyntaxError) {
+                                console.warn('JSON Parse Error on chunk:', line);
+                            } else {
+                                throw e; // Re-throw logic errors
+                            }
+                        }
+                    }
+                }
 
             } catch (error) {
                 log(`✖ ERROR: ${error.message}`, 'error');
@@ -1247,6 +1423,13 @@
             `).join('');
         }
 
+        // Open lightbox with current image
+        function openLightbox() {
+            if (currentImageB64) {
+                openLightboxWithImage(currentImageB64);
+            }
+        }
+
         // Open lightbox with specific image
         function openLightboxWithImage(imgB64) {
             document.getElementById('lightboxImage').src = `data:image/png;base64,${imgB64}`;
@@ -1270,7 +1453,17 @@
         function loadFromHistory(index) {
             const img = historyImages[index];
             if (img) {
-                document.getElementById('storyboardImage').src = `data:image/png;base64,${img}`;
+                const placeholder = document.getElementById('placeholder');
+                const storyboardImg = document.getElementById('storyboardImage');
+                const regenerateBtn = document.getElementById('regenerateBtn');
+
+                if (placeholder) placeholder.style.display = 'none';
+                if (storyboardImg) {
+                    storyboardImg.src = `data:image/png;base64,${img}`;
+                    storyboardImg.style.display = 'block';
+                }
+                if (regenerateBtn) regenerateBtn.classList.add('show');
+
                 currentImageB64 = img;
             }
         }
