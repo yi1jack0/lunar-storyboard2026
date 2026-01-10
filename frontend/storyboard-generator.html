@@ -339,6 +339,29 @@
             white-space: pre-wrap;
         }
 
+        .prompt-section {
+            margin-bottom: 1rem;
+        }
+
+        .prompt-section h4 {
+            font-size: 0.9rem;
+            color: var(--red-dark);
+            margin-bottom: 0.5rem;
+        }
+
+        .prompt-text {
+            font-size: 0.85rem;
+            line-height: 1.5;
+            color: var(--text-brown);
+            white-space: pre-wrap;
+            background: rgba(255,255,255,0.5);
+            padding: 0.75rem;
+            border-radius: 8px;
+            border: 1px solid var(--gold-light);
+            font-family: inherit;
+            margin: 0;
+        }
+
         .story-actions {
             display: flex;
             justify-content: flex-end;
@@ -717,6 +740,44 @@
             min-height: 400px;
         }
 
+        /* Dual Storyboard Layout */
+        .dual-storyboard {
+            display: flex;
+            gap: 1rem;
+            width: 100%;
+            height: 100%;
+        }
+
+        .storyboard-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: var(--bg-main);
+            border-radius: 12px;
+            padding: 0.5rem;
+            position: relative;
+        }
+
+        .storyboard-panel .panel-label {
+            font-weight: 700;
+            font-size: 0.85rem;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .storyboard-panel .storyboard-image {
+            max-height: 45vh;
+            width: auto;
+            max-width: 100%;
+        }
+
+        .storyboard-panel .regenerate-btn {
+            margin-top: 0.5rem;
+            padding: 0.4rem 1rem;
+            font-size: 0.8rem;
+        }
+
         .storyboard-placeholder {
             text-align: center;
             color: var(--primary);
@@ -1087,7 +1148,14 @@
 
                 <div class="story-panel collapsed" id="storyPanel">
                     <div class="story-content">
-                        <p id="storyText" class="story-text"></p>
+                        <div class="prompt-section">
+                            <h4>📖 Story (Grok)</h4>
+                            <p id="storyText" class="story-text"></p>
+                        </div>
+                        <div class="prompt-section" id="controlledPromptSection" style="display:none">
+                            <h4>🎯 Controlled Prompt</h4>
+                            <pre id="controlledPromptText" class="prompt-text"></pre>
+                        </div>
                         <div class="story-actions">
                             <button class="action-btn small" onclick="copyStoryText()">
                                 <i data-lucide="copy" class="btn-icon"></i> Copy
@@ -1102,9 +1170,20 @@
                     <i data-lucide="palette" class="placeholder-icon"></i>
                     <p>Select keywords and generate<br>your Lunar New Year storyboard!</p>
                 </div>
-                <img class="storyboard-image" id="storyboardImage" style="display:none" onclick="openLightbox()">
-                <button class="regenerate-btn" id="regenerateBtn" onclick="regenerateStoryboard()">🔄
-                    Regenerate</button>
+                
+                <!-- Dual Storyboard Display -->
+                <div class="dual-storyboard" id="dualStoryboard" style="display:none">
+                    <div class="storyboard-panel">
+                        <div class="panel-label">🎯 Controlled</div>
+                        <img class="storyboard-image" id="storyboardControlled" onclick="openLightbox('controlled')">
+                        <button class="regenerate-btn show" onclick="regenerateStoryboard('controlled')">🔄 Regen</button>
+                    </div>
+                    <div class="storyboard-panel">
+                        <div class="panel-label">📖 Story</div>
+                        <img class="storyboard-image" id="storyboardStory" onclick="openLightbox('story')">
+                        <button class="regenerate-btn show" onclick="regenerateStoryboard('story')">🔄 Regen</button>
+                    </div>
+                </div>
             </div>
         </main>
 
@@ -1155,6 +1234,8 @@
         let panelCount = 2;
         let sessionId = null;
         let currentImageB64 = null;
+        let currentControlledB64 = null;
+        let currentStoryB64 = null;
         let currentStoryText = '';
         let historyImages = [];
         let referenceImages = {};
@@ -1417,7 +1498,10 @@
                             } else if (msg.type === 'progress_update') {
                                 updateLogSummary(msg.tasks);
                             } else if (msg.type === 'image_result') {
-                                appendReferenceImage(msg.view, msg.image);
+                                // Only show turnarounds in references, not final composites
+                                if (msg.view.startsWith('turnaround_')) {
+                                    appendReferenceImage(msg.view, msg.image);
+                                }
                             } else if (msg.type === 'result') {
                                 sessionId = msg.data.sessionId;
                                 displayResults(msg.data);
@@ -1456,32 +1540,58 @@
             const storyTextEl = document.getElementById('storyText');
             const storyToggleBtn = document.getElementById('storyToggleBtn');
             const storyPanel = document.getElementById('storyPanel');
+            const controlledPromptSection = document.getElementById('controlledPromptSection');
+            const controlledPromptText = document.getElementById('controlledPromptText');
 
             if (currentStoryText && storyTextEl) {
                 storyTextEl.textContent = currentStoryText;
                 if (storyToggleBtn) {
                     storyToggleBtn.style.display = 'flex';
-                    // Ensure collapsed by default initially or if re-generating?
-                    // User said "Click to view", so keep it state-preserved or collapsed.
-                    // Let's reset to collapsed if new generation.
+                    // Reset to collapsed for new generation
                     storyPanel.classList.add('collapsed');
                 }
             }
 
-            // Show storyboard image
+            // Show controlled prompt if available
+            if (data.controlledPrompt && controlledPromptSection && controlledPromptText) {
+                controlledPromptText.textContent = data.controlledPrompt;
+                controlledPromptSection.style.display = 'block';
+            }
+
+            // Show dual storyboard images
             const placeholder = document.getElementById('placeholder');
-            const storyboardImg = document.getElementById('storyboardImage');
-            const regenerateBtn = document.getElementById('regenerateBtn');
+            const dualStoryboard = document.getElementById('dualStoryboard');
+            const controlledImg = document.getElementById('storyboardControlled');
+            const storyImg = document.getElementById('storyboardStory');
 
             if (placeholder) placeholder.style.display = 'none';
-            if (storyboardImg) {
-                storyboardImg.src = `data:image/png;base64,${currentImageB64}`;
-                storyboardImg.style.display = 'block';
-            }
-            if (regenerateBtn) regenerateBtn.classList.add('show');
+            if (dualStoryboard) dualStoryboard.style.display = 'flex';
 
-            // Add to history
-            addToHistory(currentImageB64);
+            // Handle dual images (new format)
+            if (data.storyboardControlled) {
+                currentControlledB64 = data.storyboardControlled;
+                if (controlledImg) {
+                    controlledImg.src = `data:image/png;base64,${data.storyboardControlled}`;
+                }
+                addToHistory(data.storyboardControlled);
+            }
+
+            if (data.storyboardStory) {
+                currentStoryB64 = data.storyboardStory;
+                if (storyImg) {
+                    storyImg.src = `data:image/png;base64,${data.storyboardStory}`;
+                }
+                addToHistory(data.storyboardStory);
+            }
+
+            // Fallback for old single image format
+            if (data.storyboardImage && !data.storyboardControlled) {
+                currentControlledB64 = data.storyboardImage;
+                if (controlledImg) {
+                    controlledImg.src = `data:image/png;base64,${data.storyboardImage}`;
+                }
+                addToHistory(data.storyboardImage);
+            }
 
             // Display reference images
             if (data.referenceImages) {
@@ -1526,23 +1636,10 @@
             `).join('');
         }
 
-        // Open lightbox with current image
-        function openLightbox() {
-            if (currentImageB64) {
-                openLightboxWithImage(currentImageB64);
-            }
-        }
-
-        // Open lightbox with specific image
-        function openLightboxWithImage(imgB64) {
-            document.getElementById('lightboxImage').src = `data:image/png;base64,${imgB64}`;
-            document.getElementById('lightbox').classList.add('show');
-        }
-
         // Add to history
         function addToHistory(imageB64) {
             historyImages.unshift(imageB64);
-            if (historyImages.length > 4) historyImages.pop();
+            if (historyImages.length > 6) historyImages.pop();
 
             const grid = document.getElementById('historyGrid');
             grid.innerHTML = historyImages.map((img, i) => `
@@ -1552,29 +1649,56 @@
             `).join('');
         }
 
-        // Load from history
+        // Load from history - open in lightbox
         function loadFromHistory(index) {
             const img = historyImages[index];
             if (img) {
-                const placeholder = document.getElementById('placeholder');
-                const storyboardImg = document.getElementById('storyboardImage');
-                const regenerateBtn = document.getElementById('regenerateBtn');
-
-                if (placeholder) placeholder.style.display = 'none';
-                if (storyboardImg) {
-                    storyboardImg.src = `data:image/png;base64,${img}`;
-                    storyboardImg.style.display = 'block';
-                }
-                if (regenerateBtn) regenerateBtn.classList.add('show');
-
-                currentImageB64 = img;
+                openLightboxWithImage(`data:image/png;base64,${img}`);
             }
         }
 
-        // Regenerate storyboard
-        async function regenerateStoryboard() {
-            log('Regenerating with same settings...', 'info');
-            await generateStoryboard();
+        // Regenerate storyboard with mode
+        async function regenerateStoryboard(mode = 'both') {
+            if (!sessionId) {
+                log('No session found. Generate first!', 'error');
+                return;
+            }
+
+            log(`Regenerating ${mode}...`, 'info');
+
+            try {
+                const response = await fetch(`${API_BASE}/generate-again`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${userCredential}`
+                    },
+                    body: JSON.stringify({ sessionId, mode })
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    log(`Regenerate error: ${data.error}`, 'error');
+                    return;
+                }
+
+                // Update images
+                if (data.storyboardControlled) {
+                    currentControlledB64 = data.storyboardControlled;
+                    document.getElementById('storyboardControlled').src = `data:image/png;base64,${data.storyboardControlled}`;
+                    addToHistory(data.storyboardControlled);
+                }
+                if (data.storyboardStory) {
+                    currentStoryB64 = data.storyboardStory;
+                    document.getElementById('storyboardStory').src = `data:image/png;base64,${data.storyboardStory}`;
+                    addToHistory(data.storyboardStory);
+                }
+
+                log(`Regenerated ${mode} successfully!`, 'success');
+            } catch (e) {
+                log(`Regenerate failed: ${e.message}`, 'error');
+            }
         }
 
         // Story panel controls
@@ -1593,10 +1717,21 @@
         }
 
         // Lightbox
-        function openLightbox() {
-            if (currentImageB64) {
-                document.getElementById('lightboxImage').src = `data:image/png;base64,${currentImageB64}`;
+        function openLightbox(type = 'controlled') {
+            const imgB64 = type === 'story' ? currentStoryB64 : currentControlledB64;
+            if (imgB64) {
+                document.getElementById('lightboxImage').src = `data:image/png;base64,${imgB64}`;
                 document.getElementById('lightbox').classList.add('show');
+                // Store current type for download
+                document.getElementById('lightbox').dataset.type = type;
+            }
+        }
+
+        function openLightboxWithImage(imgB64) {
+            if (imgB64) {
+                document.getElementById('lightboxImage').src = `data:image/png;base64,${imgB64}`;
+                document.getElementById('lightbox').classList.add('show');
+                document.getElementById('lightbox').dataset.customImage = imgB64;
             }
         }
 
@@ -1605,13 +1740,21 @@
         }
 
         function downloadImage() {
-            if (currentImageB64) {
+            const lightbox = document.getElementById('lightbox');
+            let imgB64 = lightbox.dataset.customImage;
+            if (!imgB64) {
+                const type = lightbox.dataset.type || 'controlled';
+                imgB64 = type === 'story' ? currentStoryB64 : currentControlledB64;
+            }
+            if (imgB64) {
                 const link = document.createElement('a');
-                link.href = `data:image/png;base64,${currentImageB64}`;
+                link.href = `data:image/png;base64,${imgB64}`;
                 link.download = `lunar-storyboard-${Date.now()}.png`;
                 link.click();
                 log('Image downloaded!', 'success');
             }
+            // Clear custom image after download
+            delete lightbox.dataset.customImage;
         }
 
         // Error handling

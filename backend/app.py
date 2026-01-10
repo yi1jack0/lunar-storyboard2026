@@ -993,9 +993,11 @@ def generate_storyboard():
                     turnaround_futures[f] = body_type
                 
                 # Wait for turnarounds
+                processed_turnarounds = set()
                 while not all(f.done() for f in turnaround_futures):
                     for f, body_type in turnaround_futures.items():
-                        if f.done():
+                        if f.done() and body_type not in processed_turnarounds:
+                            processed_turnarounds.add(body_type)
                             task_key = f'turnaround_{body_type}'
                             try:
                                 img = f.result()
@@ -1056,14 +1058,14 @@ def generate_storyboard():
                 scene = panel_plan.get('scene', story_blocks[i]['story'] if i < len(story_blocks) else 'A festive scene.')
                 controlled_scenes += f"Panel {i+1}: {scene} ({body_type.replace('_', ' ')}, {facing})\n"
             
-            controlled_prompt = f"Make a {panel_count} panel Lunar New Year storyboard in warm, festive style. Keep child with {elements_str} consistent across all panels. Scenes:\n{controlled_scenes}"
+            controlled_prompt = f"Generate a {panel_count}-panel photorealistic Lunar New Year scene layout. Keep the same girl with {elements_str} consistent across all panels. Warm festive lighting. Scenes:\n{controlled_scenes}"
             
             # --- Prompt B: Story-driven (just the story, let Gemini decide) ---
             story_scenes = ""
             for i, sb in enumerate(story_blocks[:panel_count]):
                 story_scenes += f"{i+1}. {sb['icon']} {sb['story']}\n"
             
-            story_prompt = f"Create a {panel_count} panel Lunar New Year storyboard showing a girl's celebration. Keep child with {elements_str} consistent across all panels.\nPanels:\n{story_scenes}\nWarm, festive style. Each panel tells part of the story."
+            story_prompt = f"Generate a {panel_count}-panel photorealistic Lunar New Year scene layout showing a girl's celebration. Keep the same girl with {elements_str} consistent across all panels.\nPanels:\n{story_scenes}\nWarm festive lighting. Each panel tells part of the story."
             
             # Start both tasks
             yield task_start('composite_controlled', 'Composite (Controlled)', 'gemini-3-pro')
@@ -1071,6 +1073,8 @@ def generate_storyboard():
             
             controlled_image = None
             story_image = None
+            controlled_done = False
+            story_done = False
             
             with ThreadPoolExecutor(max_workers=2) as executor:
                 future_controlled = executor.submit(generate_single_image_with_gemini, controlled_prompt, None, reference_images, aspect_ratio, "2K")
@@ -1078,8 +1082,9 @@ def generate_storyboard():
                 
                 waited = 0
                 while not future_controlled.done() or not future_story.done():
-                    # Check controlled
-                    if future_controlled.done() and controlled_image is None:
+                    # Check controlled (only once)
+                    if future_controlled.done() and not controlled_done:
+                        controlled_done = True
                         try:
                             controlled_image = future_controlled.result()
                             task_complete('composite_controlled')
@@ -1088,8 +1093,9 @@ def generate_storyboard():
                             task_failed('composite_controlled')
                             print(f"Controlled composite failed: {e}")
                     
-                    # Check story
-                    if future_story.done() and story_image is None:
+                    # Check story (only once)
+                    if future_story.done() and not story_done:
+                        story_done = True
                         try:
                             story_image = future_story.result()
                             task_complete('composite_story')
@@ -1128,6 +1134,8 @@ def generate_storyboard():
                 'panelCount': panel_count,
                 'storyBlocks': story_blocks,
                 'storyText': story_text,
+                'controlledPrompt': controlled_prompt,
+                'storyPrompt': story_prompt,
                 'template': {'id': template['template_id'], 'name': template['name'], 'theme': template['theme']},
                 'grokAnalysis': grok_plan,
                 'turnaroundImages': turnaround_images
