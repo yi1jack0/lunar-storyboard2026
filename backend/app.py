@@ -15,7 +15,12 @@ from flask import Flask, request, jsonify, Response, stream_with_context
 from flask_cors import CORS
 from keywords import KEYWORDS, get_keyword, get_keyword_summary, get_all_keyword_ids
 import session_cache
+from keywords import KEYWORDS, get_keyword, get_keyword_summary, get_all_keyword_ids
+import session_cache
 from story_templates import STORY_TEMPLATES, get_template, get_template_frames, get_all_templates, get_random_template
+from google.oauth2 import id_token
+from google.auth.transport import requests as google_requests
+from functools import wraps
 
 # Gemini SDK for story generation
 try:
@@ -49,6 +54,35 @@ GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini
 
 # Base character image for storyboard generation
 BASE_CHARACTER_PATH = Path(__file__).parent / "base_character.jpg"
+
+# Google Auth Config
+GOOGLE_CLIENT_ID = "564440783008-38upbdbim2lv4ipq6la18mq0bfnotlg2.apps.googleusercontent.com"
+
+# --- Authentication Decorator ---
+def require_auth(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        auth_header = request.headers.get('Authorization')
+        if not auth_header or not auth_header.startswith('Bearer '):
+            return jsonify({'error': 'Missing or invalid Authorization header'}), 401
+        
+        token = auth_header.split(' ')[1]
+        try:
+            # Verify token with Google
+            # Note: We skip client_id check for 'localhost' vs 'web.app' flexibility, 
+            # but ideally you specify the client_id here.
+            idinfo = id_token.verify_oauth2_token(token, google_requests.Request(), GOOGLE_CLIENT_ID)
+            
+            # (Optional) You can access user info here: idinfo['email'], idinfo['name']
+            # request.user = idinfo
+            
+        except ValueError as e:
+            return jsonify({'error': f'Invalid token: {str(e)}'}), 401
+        except Exception as e:
+            return jsonify({'error': 'Authentication failed'}), 401
+            
+        return f(*args, **kwargs)
+    return decorated
 
 # Available camera views for storyboard panels
 CAMERA_VIEWS = ["full_body", "half_body", "three_quarter", "face_closeup", "profile"]
@@ -774,6 +808,7 @@ def generate_single_image_with_gemini(prompt: str, reference_image_b64: str = No
 
 
 @app.route('/generate-storyboard', methods=['POST'])
+@require_auth
 def generate_storyboard():
     """
     Generate a complete storyboard with streaming logs.
@@ -900,10 +935,13 @@ def generate_storyboard():
                             newchar_img = future_newchar.result()
                             if newchar_img:
                                 reference_images_by_view['front'] = newchar_img
+                                yield json.dumps({'type': 'image_result', 'view': 'front', 'image': newchar_img}) + '\n'
                             task_complete('newchar')
                         except Exception as e:
                             print(f"NewChar failed: {e}")
                             task_failed('newchar')
+                            yield json.dumps({'type': 'error', 'message': f'Critical: Char Align Failed. Stopping. ({str(e)})'}) + '\n'
+                            return
                         completed_futures.add(future_newchar)
                     
                     if future_grok and future_grok.done() and future_grok not in completed_futures:
@@ -945,7 +983,9 @@ def generate_storyboard():
                             completed_futures.add(f)
                             key = future_map[f]
                             try: 
-                                f.result()
+                                img = f.result()
+                                view = spec_futures[f]
+                                yield json.dumps({'type': 'image_result', 'view': view, 'image': img}) + '\n'
                                 task_complete(key)
                             except Exception as e:
                                 task_failed(key)
@@ -1012,6 +1052,13 @@ def generate_storyboard():
                              if f.done():
                                 try: 
                                     f.result()
+                                    # Delta image result is handled in the final cleanup loop below, 
+                                    # but we should ideally yield it here for speed.
+                                    # However, the structure below uses zip() to map back.
+                                    # Let's adjust the structure slightly to yield here.
+                                    img = f.result()
+                                    view = phase2_futures[f].replace('delta_', '')
+                                    yield json.dumps({'type': 'image_result', 'view': view, 'image': img}) + '\n'
                                     task_complete(key)
                                 except:
                                     task_failed(key)
@@ -1116,6 +1163,7 @@ Use the provided reference images. The character appearance, clothing, and acces
 
 
 @app.route('/generate-again', methods=['POST'])
+@require_auth
 def generate_again():
     """
     Regenerate storyboard using cached Stage 1 reference images.

@@ -8,6 +8,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Lucide Icons CDN -->
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+    <!-- Google Identity Services -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <meta name="google-signin-client_id"
+        content="564440783008-38upbdbim2lv4ipq6la18mq0bfnotlg2.apps.googleusercontent.com">
     <style>
         :root {
             /* Mockup Color Palette */
@@ -897,6 +901,49 @@
             gap: 1rem;
         }
 
+        /* Login Overlay */
+        .login-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg-peach);
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.5s;
+        }
+
+        .login-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .login-card {
+            background: white;
+            padding: 3rem;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            border: 4px solid var(--accent);
+        }
+
+        .login-title {
+            color: var(--primary);
+            font-size: 2rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+        }
+
+        .login-subtitle {
+            color: var(--text-muted);
+            margin-bottom: 2rem;
+            font-size: 1.1rem;
+        }
+
         .lightbox-btn {
             padding: 0.75rem 1.5rem;
             background: var(--red-primary);
@@ -951,6 +998,21 @@
 </head>
 
 <body>
+    <!-- Login Overlay -->
+    <div id="loginOverlay" class="login-overlay">
+        <div class="login-card">
+            <h1 class="login-title">Lunar Storyboard</h1>
+            <p class="login-subtitle">Sign in to create your story</p>
+            <div id="g_id_onload"
+                data-client_id="564440783008-38upbdbim2lv4ipq6la18mq0bfnotlg2.apps.googleusercontent.com"
+                data-callback="handleCredentialResponse" data-auto_prompt="false">
+            </div>
+            <div class="g_id_signin" data-type="standard" data-size="large" data-theme="outline"
+                data-text="sign_in_with" data-shape="pill" data-logo_alignment="left">
+            </div>
+        </div>
+    </div>
+
     <!-- Lightbox -->
     <div id="lightbox" class="lightbox">
         <span class="lightbox-close" onclick="closeLightbox()">&times;</span>
@@ -1087,6 +1149,15 @@
         let currentStoryText = '';
         let historyImages = [];
         let referenceImages = {};
+        let userCredential = null;
+
+        // AUTH HANDLER
+        function handleCredentialResponse(response) {
+            console.log("Encoded JWT ID token: " + response.credential);
+            userCredential = response.credential;
+            document.getElementById('loginOverlay').classList.add('hidden');
+            log('Signed in successfully!', 'success');
+        }
 
         // Toggle collapsible sections in right sidebar
         function toggleSection(contentId, headerBtn) {
@@ -1293,7 +1364,10 @@
                 log('▶ Sending to AI backend...', 'info');
                 const response = await fetch(`${API_BASE}/generate-storyboard`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${userCredential}`
+                    },
                     body: JSON.stringify({
                         keywords: keywordsObj,
                         panelCount: panelCount,
@@ -1333,6 +1407,8 @@
                                 log(msg.message, msg.level || 'info');
                             } else if (msg.type === 'progress_update') {
                                 updateLogSummary(msg.tasks);
+                            } else if (msg.type === 'image_result') {
+                                appendReferenceImage(msg.view, msg.image);
                             } else if (msg.type === 'result') {
                                 sessionId = msg.data.sessionId;
                                 displayResults(msg.data);
@@ -1404,6 +1480,24 @@
                 displayReferenceImages(data.referenceImages);
                 log(`Reference images: ${Object.keys(data.referenceImages).join(', ')}`, 'info');
             }
+        }
+
+        // Append a single reference image (Real-time)
+        function appendReferenceImage(view, imgB64) {
+            const grid = document.getElementById('referencesGrid');
+            const emptyState = grid.querySelector('.empty-state');
+            if (emptyState) emptyState.remove();
+
+            const div = document.createElement('div');
+            div.className = 'reference-thumb';
+            div.onclick = () => openLightboxWithImage(imgB64);
+            div.title = view.replace('_', ' ');
+            div.innerHTML = `<img src="data:image/png;base64,${imgB64}" alt="${view}">`;
+
+            // Add animation class if desired
+            div.style.animation = 'fadeIn 0.5s ease-out';
+
+            grid.appendChild(div);
         }
 
         // Display reference images in the right sidebar
