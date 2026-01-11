@@ -74,13 +74,17 @@ if ($missingRequired.Count -gt 0) {
 Write-Host ""
 Write-Host "[2/5] Checking Google Cloud CLI..." -ForegroundColor Yellow
 
-$gcloudVersion = gcloud --version 2>$null | Select-Object -First 1
-if ($LASTEXITCODE -ne 0) {
+try {
+    $gcloudVersion = (gcloud --version 2>$null | Select-Object -First 1)
+    if ([string]::IsNullOrEmpty($gcloudVersion)) {
+        throw "gcloud not found"
+    }
+    Write-Host "  ✅ $gcloudVersion" -ForegroundColor Green
+} catch {
     Write-Host "  ❌ gcloud CLI not found!" -ForegroundColor Red
     Write-Host "  Install from: https://cloud.google.com/sdk/docs/install" -ForegroundColor Yellow
     exit 1
 }
-Write-Host "  ✅ $gcloudVersion" -ForegroundColor Green
 
 # ============================================
 # STEP 3: GET PROJECT INFO
