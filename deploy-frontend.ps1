@@ -12,7 +12,7 @@ Write-Host ""
 # ============================================
 # STEP 1: CHECK FIREBASE CLI
 # ============================================
-Write-Host "[1/4] Checking Firebase CLI..." -ForegroundColor Yellow
+Write-Host "[1/5] Checking Firebase CLI..." -ForegroundColor Yellow
 
 $firebaseVersion = firebase --version 2>$null
 if ($LASTEXITCODE -ne 0) {
@@ -27,7 +27,7 @@ Write-Host "  ✅ Firebase CLI v$firebaseVersion" -ForegroundColor Green
 # STEP 2: CHECK API_BASE URL IN FRONTEND
 # ============================================
 Write-Host ""
-Write-Host "[2/4] Checking frontend configuration..." -ForegroundColor Yellow
+Write-Host "[2/5] Checking frontend configuration..." -ForegroundColor Yellow
 
 $htmlPath = "$PSScriptRoot\frontend\storyboard-generator.html"
 $htmlContent = Get-Content -Path $htmlPath -Raw
@@ -36,7 +36,7 @@ $htmlContent = Get-Content -Path $htmlPath -Raw
 if ($htmlContent -match "const API_BASE = '([^']+)'") {
     $currentApiBase = $matches[1]
     Write-Host "  Current API_BASE: $currentApiBase" -ForegroundColor Cyan
-    
+
     if ($currentApiBase -like "*localhost*") {
         Write-Host ""
         Write-Host "  ⚠️  WARNING: API_BASE is set to localhost!" -ForegroundColor Yellow
@@ -60,10 +60,31 @@ if ($htmlContent -match "const API_BASE = '([^']+)'") {
 }
 
 # ============================================
-# STEP 3: CHECK FIREBASE PROJECT
+# STEP 3: CONFIGURE GOOGLE CLIENT ID
 # ============================================
 Write-Host ""
-Write-Host "[3/4] Checking Firebase project..." -ForegroundColor Yellow
+Write-Host "[3/5] Configuring Google Client ID..." -ForegroundColor Yellow
+
+$googleClientId = $env:GOOGLE_CLIENT_ID
+if ([string]::IsNullOrEmpty($googleClientId)) {
+    Write-Host "  ❌ GOOGLE_CLIENT_ID environment variable not set!" -ForegroundColor Red
+    Write-Host "  Set it with: \$env:GOOGLE_CLIENT_ID = 'your-client-id'" -ForegroundColor Yellow
+    Write-Host "  Or add it to your environment variables" -ForegroundColor Yellow
+    exit 1
+}
+
+Write-Host "  ✅ GOOGLE_CLIENT_ID found" -ForegroundColor Green
+
+# Replace placeholder in HTML
+$htmlContent = $htmlContent -replace '__GOOGLE_CLIENT_ID__', $googleClientId
+Set-Content -Path $htmlPath -Value $htmlContent
+Write-Host "  ✅ Google Client ID configured in HTML" -ForegroundColor Green
+
+# ============================================
+# STEP 4: CHECK FIREBASE PROJECT
+# ============================================
+Write-Host ""
+Write-Host "[4/5] Checking Firebase project..." -ForegroundColor Yellow
 
 Set-Location -Path $PSScriptRoot
 
@@ -83,10 +104,10 @@ if ([string]::IsNullOrEmpty($firebaseProject)) {
 Write-Host "  ✅ Project: $firebaseProject" -ForegroundColor Green
 
 # ============================================
-# STEP 4: DEPLOY TO FIREBASE HOSTING
+# STEP 5: DEPLOY TO FIREBASE HOSTING
 # ============================================
 Write-Host ""
-Write-Host "[4/4] Deploying to Firebase Hosting..." -ForegroundColor Yellow
+Write-Host "[5/5] Deploying to Firebase Hosting..." -ForegroundColor Yellow
 Write-Host ""
 
 firebase deploy --only hosting

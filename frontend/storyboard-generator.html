@@ -11,7 +11,7 @@
     <!-- Google Identity Services -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <meta name="google-signin-client_id"
-        content="564440783008-38upbdbim2lv4ipq6la18mq0bfnotlg2.apps.googleusercontent.com">
+        content="__GOOGLE_CLIENT_ID__">
     <style>
         :root {
             /* Mockup Color Palette */
@@ -1374,7 +1374,7 @@
             <h1 class="login-title">Lunar Storyboard</h1>
             <p class="login-subtitle">Sign in to create your story</p>
             <div id="g_id_onload"
-                data-client_id="564440783008-38upbdbim2lv4ipq6la18mq0bfnotlg2.apps.googleusercontent.com"
+                data-client_id="__GOOGLE_CLIENT_ID__"
                 data-callback="handleCredentialResponse" data-auto_prompt="false">
             </div>
             <div class="g_id_signin" data-type="standard" data-size="large" data-theme="outline"
@@ -1575,6 +1575,7 @@
         const API_BASE = 'https://lunar-storyboard-backend-564440783008.asia-southeast1.run.app';
         const MIN_PANELS = 2;
         const MAX_PANELS = 6;
+    </script>
 
         // State
         let keywords = [];
