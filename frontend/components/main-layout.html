@@ -37,6 +37,7 @@
             <div class="log-content" id="logContent">
                 <div class="log-entry">Ready...</div>
             </div>
+            <button class="log-clear-btn" onclick="clearLog()">Clear Log</button>
         </div>
     </aside>
 
@@ -66,12 +67,28 @@
             </div>
         </div>
         
+        <!-- Story Toggle Button -->
+        <button class="story-toggle-btn" id="storyToggleBtn" onclick="toggleStoryPanel()" style="display: none;">
+            📖 Click to view story & prompts...
+        </button>
+        
         <!-- Story Panel (hidden by default, shown when dropdown clicked) -->
         <div class="story-panel collapsed" id="storyPanel">
             <div class="story-content">
                 <div class="prompt-section">
                     <h4>📖 Story</h4>
                     <p id="storyText" class="story-text"></p>
+                </div>
+                <div class="prompt-section" id="controlledPromptSection" style="display:none">
+                    <h4>🎯 Controlled Prompt</h4>
+                    <pre id="controlledPromptText" class="prompt-text"></pre>
+                </div>
+                <div class="prompt-section" id="storyPromptSection" style="display:none">
+                    <h4>📖 Story Prompt</h4>
+                    <pre id="storyPromptText" class="prompt-text"></pre>
+                </div>
+                <div class="story-actions">
+                    <button class="action-btn small" onclick="copyStoryText()">📋 Copy Story</button>
                 </div>
             </div>
         </div>
@@ -84,7 +101,7 @@
                 <span>History</span>
                 <span class="toggle-icon">∧</span>
             </button>
-            <div class="section-content" id="historyGrid">
+            <div class="section-content history-grid" id="historyGrid">
                 <div class="empty-state">No history yet</div>
             </div>
         </div>
@@ -107,9 +124,4 @@
 <div class="bg-decoration">
     <div class="bg-wave"></div>
     <div class="bg-clouds"></div>
-</div>
-            </div>
-            <button class="log-clear-btn" onclick="clearLog()">Clear Log</button>
-        </div>
-    </aside>
 </div>

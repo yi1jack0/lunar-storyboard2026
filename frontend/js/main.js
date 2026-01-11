@@ -18,9 +18,38 @@ function initializeApp() {
     fetchCreditStatus();
     fetchCreditPacks();  // Preload credit packs
     
+    // Check for purchase callback from Stripe
+    checkPurchaseCallback();
+    
     // Initialize Lucide icons
     if (typeof lucide !== 'undefined') {
         lucide.createIcons();
+    }
+}
+
+// Handle Stripe purchase callback
+function checkPurchaseCallback() {
+    const params = new URLSearchParams(window.location.search);
+    const purchase = params.get('purchase');
+    const credits = params.get('credits');
+    
+    if (purchase === 'success' && credits) {
+        // Show success message
+        setTimeout(() => {
+            alert(`🎉 Purchase successful! ${credits} credits added to your account.`);
+            // Refresh credit status
+            fetchCreditStatus();
+        }, 500);
+        
+        // Clean URL
+        window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (purchase === 'canceled') {
+        setTimeout(() => {
+            alert('Purchase was canceled. No charges were made.');
+        }, 500);
+        
+        // Clean URL
+        window.history.replaceState({}, document.title, window.location.pathname);
     }
 }
 
@@ -122,6 +151,19 @@ async function generateStoryboard() {
     const generateBtn = document.getElementById('generateBtn');
     const summaryContainer = document.getElementById('logSummary');
 
+    // Check credits first
+    if (!hasCredits()) {
+        showCreditModal();
+        return;
+    }
+    
+    // Try to use a credit
+    const creditUsed = await useCredit();
+    if (!creditUsed) {
+        // useCredit will show modal if insufficient
+        return;
+    }
+
     if (generateBtn) {
         generateBtn.disabled = true;
         generateBtn.classList.add('loading');
@@ -193,8 +235,25 @@ async function generateStoryboard() {
                         }
                     } else if (msg.type === 'result') {
                         sessionId = msg.data.sessionId;
+                        
+                        // Check if both storyboards failed to generate
+                        const hasControlled = msg.data.storyboardControlled;
+                        const hasStory = msg.data.storyboardStory;
+                        
+                        if (!hasControlled && !hasStory) {
+                            // Both failed - refund credit and show error
+                            throw new Error('Both storyboards failed to generate. Credit refunded.');
+                        }
+                        
                         displayResults(msg.data);
                         const totalTime = ((performance.now() - totalStart) / 1000).toFixed(1);
+                        
+                        // Warn if one failed but not both
+                        if (!hasControlled || !hasStory) {
+                            const failed = !hasControlled ? 'Controlled' : 'Story';
+                            log(`⚠️ ${failed} storyboard failed, but ${hasControlled ? 'Controlled' : 'Story'} succeeded`, 'warning');
+                        }
+                        
                         log(`═══ COMPLETE ═══ (${totalTime}s)`, 'success');
                     } else if (msg.type === 'error') {
                         throw new Error(msg.message);
@@ -212,6 +271,8 @@ async function generateStoryboard() {
     } catch (error) {
         log(`✖ ERROR: ${error.message}`, 'error');
         showError(error.message);
+        // Refund credit on error
+        refundCredit();
     } finally {
         if (generateBtn) {
             generateBtn.disabled = false;
@@ -286,24 +347,30 @@ function displayResults(data) {
     const controlledPromptSection = document.getElementById('controlledPromptSection');
     const controlledPromptText = document.getElementById('controlledPromptText');
 
+    // Set story text if available
     if (currentStoryText && storyTextEl) {
         storyTextEl.textContent = currentStoryText;
-        if (storyToggleBtn) {
-            storyToggleBtn.style.display = 'flex';
-            storyToggleBtn.innerHTML = '📖 Story & prompts ready - click to view';
-        }
     }
 
+    // Set controlled prompt if available
     if (data.controlledPrompt && controlledPromptSection && controlledPromptText) {
         controlledPromptText.textContent = data.controlledPrompt;
         controlledPromptSection.style.display = 'block';
     }
 
+    // Set story prompt if available
     const storyPromptSection = document.getElementById('storyPromptSection');
     const storyPromptText = document.getElementById('storyPromptText');
     if (data.storyPrompt && storyPromptSection && storyPromptText) {
         storyPromptText.textContent = data.storyPrompt;
         storyPromptSection.style.display = 'block';
+    }
+
+    // Show toggle button if we have any content (story OR prompts)
+    const hasContent = currentStoryText || data.controlledPrompt || data.storyPrompt;
+    if (hasContent && storyToggleBtn) {
+        storyToggleBtn.style.display = 'flex';
+        storyToggleBtn.innerHTML = '📖 Story & prompts ready - click to view';
     }
 
     const placeholder = document.getElementById('placeholder');
@@ -351,7 +418,19 @@ async function regenerateStoryboard(mode = 'both') {
         return;
     }
 
-    log(`Regenerating ${mode}...`, 'info');
+    // Check credits first
+    if (!hasCredits()) {
+        showCreditModal();
+        return;
+    }
+    
+    // Use 0.5 credit for regeneration
+    const creditUsed = await usePartialCredit(0.5);
+    if (!creditUsed) {
+        return;
+    }
+
+    log(`Regenerating ${mode}... (0.5 credit)`, 'info');
 
     try {
         const response = await fetch(`${API_BASE}/generate-again`, {
@@ -367,6 +446,7 @@ async function regenerateStoryboard(mode = 'both') {
 
         if (data.error) {
             log(`Regenerate error: ${data.error}`, 'error');
+            // Note: No refund for partial credits to keep accounting simple
             return;
         }
 
@@ -392,8 +472,11 @@ function appendReferenceImage(view, imgB64) {
     const grid = document.getElementById('referencesGrid');
     if (!grid) return;
     
+    // Remove placeholder elements
     const emptyState = grid.querySelector('.empty-state');
     if (emptyState) emptyState.remove();
+    const decoration = grid.querySelector('.reference-decoration');
+    if (decoration) decoration.remove();
 
     const div = document.createElement('div');
     div.className = 'reference-thumb';

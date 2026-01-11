@@ -2393,6 +2393,16 @@
             document.getElementById('errorModal').classList.remove('show');
         }
     </script>
+    
+    <!-- Unit Tests (only loaded with ?runTests=true) -->
+    <script>
+        if (window.location.search.includes('runTests=true')) {
+            const script = document.createElement('script');
+            script.src = 'js/tests/sidebar.test.js';
+            script.onload = () => setTimeout(() => runSidebarTests(), 1000);
+            document.body.appendChild(script);
+        }
+    </script>
 </body>
 
 </html>

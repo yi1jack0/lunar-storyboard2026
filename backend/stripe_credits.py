@@ -102,7 +102,7 @@ class InMemoryUserStore:
     
     @staticmethod
     def update_credits(user_id: str, paid: int = None, free_remaining: int = None, 
-                       free_reset_at: str = None) -> dict | None:
+                       free_reset_at: str = None, partial_used: float = None) -> dict | None:
         if user_id not in _users_store:
             return None
         if paid is not None:
@@ -111,6 +111,8 @@ class InMemoryUserStore:
             _users_store[user_id]['credits']['free_remaining'] = free_remaining
         if free_reset_at is not None:
             _users_store[user_id]['credits']['free_reset_at'] = free_reset_at
+        if partial_used is not None:
+            _users_store[user_id]['credits']['partial_used'] = partial_used
         return _users_store[user_id]
     
     @staticmethod
@@ -438,6 +440,91 @@ def use_credit():
         return jsonify({'error': f'Failed to use credit: {str(e)}'}), 500
 
 
+@credits_bp.route('/credits/use-partial', methods=['POST'])
+@require_credits_auth
+def use_partial_credit():
+    """
+    POST /credits/use-partial
+    Deduct a partial credit (e.g., 0.5 for regeneration).
+    Accumulates partial usage - when total reaches 1, deducts a full credit.
+    """
+    try:
+        data = request.json or {}
+        amount = data.get('amount', 0.5)  # Default to 0.5 credit
+        
+        if amount <= 0 or amount > 1:
+            return jsonify({'error': 'Amount must be between 0 and 1'}), 400
+        
+        user = UserStore.get_user(g.user['id'])
+        
+        if not user:
+            return jsonify({'error': 'User not found'}), 404
+        
+        # Get current partial credit accumulator
+        partial_used = user['credits'].get('partial_used', 0.0)
+        
+        # Check free credit reset first
+        now = datetime.utcnow()
+        reset_at_str = user['credits'].get('free_reset_at')
+        
+        free_remaining = user['credits']['free_remaining']
+        new_reset_at = reset_at_str
+        
+        if reset_at_str:
+            reset_at = datetime.fromisoformat(reset_at_str)
+            if now >= reset_at:
+                free_remaining = FREE_CREDITS
+                new_reset_at = (now + timedelta(days=FREE_RESET_DAYS)).isoformat()
+        
+        paid_credits = user['credits']['paid']
+        total_credits = paid_credits + free_remaining
+        
+        # Check if we have enough credits
+        # We need at least the partial amount OR enough to complete a full credit
+        new_partial = partial_used + amount
+        credits_to_deduct = int(new_partial)  # How many full credits to deduct
+        remaining_partial = new_partial - credits_to_deduct  # Leftover partial
+        
+        if credits_to_deduct > 0 and total_credits < credits_to_deduct:
+            return jsonify({
+                'error': 'Insufficient credits',
+                'code': 'INSUFFICIENT_CREDITS'
+            }), 402
+        
+        # Deduct full credits if needed
+        new_free = free_remaining
+        new_paid = paid_credits
+        used_free_credit = False
+        
+        for _ in range(credits_to_deduct):
+            if new_free > 0:
+                new_free -= 1
+                used_free_credit = True
+            else:
+                new_paid -= 1
+        
+        # Update user credits with new partial accumulator
+        UserStore.update_credits(
+            g.user['id'],
+            paid=new_paid,
+            free_remaining=new_free,
+            free_reset_at=new_reset_at,
+            partial_used=remaining_partial
+        )
+        
+        return jsonify({
+            'success': True,
+            'amount_used': amount,
+            'credits_deducted': credits_to_deduct,
+            'credits_remaining': new_paid + new_free,
+            'partial_accumulated': remaining_partial,
+            'used_free_credit': used_free_credit
+        })
+        
+    except Exception as e:
+        return jsonify({'error': f'Failed to use partial credit: {str(e)}'}), 500
+
+
 @credits_bp.route('/credits/refund', methods=['POST'])
 @require_credits_auth
 def refund_credit():
@@ -696,7 +783,7 @@ class FirestoreUserStore:
     
     @classmethod
     def update_credits(cls, user_id: str, paid: int = None, free_remaining: int = None,
-                       free_reset_at: str = None) -> dict | None:
+                       free_reset_at: str = None, partial_used: float = None) -> dict | None:
         db = cls._get_db()
         user_ref = db.collection('users').document(user_id)
         
@@ -710,6 +797,8 @@ class FirestoreUserStore:
             updates['credits.free_remaining'] = free_remaining
         if free_reset_at is not None:
             updates['credits.free_reset_at'] = datetime.fromisoformat(free_reset_at)
+        if partial_used is not None:
+            updates['credits.partial_used'] = partial_used
         
         if updates:
             user_ref.update(updates)

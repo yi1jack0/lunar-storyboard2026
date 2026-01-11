@@ -266,6 +266,38 @@ async function useCredit() {
     }
 }
 
+async function usePartialCredit(amount = 0.5) {
+    if (!userCredential) return false;
+    
+    try {
+        const response = await fetch(`${API_BASE}/credits/use-partial`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${userCredential}`
+            },
+            body: JSON.stringify({ amount })
+        });
+        
+        if (!response.ok) {
+            const error = await response.json();
+            if (error.error && error.error.includes('Insufficient')) {
+                showCreditModal();
+                return false;
+            }
+            throw new Error(error.error || 'Failed to use partial credit');
+        }
+        
+        const data = await response.json();
+        // Update credits display - refresh to get accurate count
+        await fetchCreditStatus();
+        return true;
+    } catch (error) {
+        log(`Credit error: ${error.message}`, 'error');
+        return false;
+    }
+}
+
 async function refundCredit() {
     if (!userCredential) return;
     
