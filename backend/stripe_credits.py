@@ -50,11 +50,11 @@ CREDIT_PACKS = {
         'price_display': '$48',
         'per_credit': '$0.80',
         'stripe_price_id': os.environ.get('STRIPE_PRICE_60_PACK', 'price_1SoEAwLtj2CCclIyOAJ9HSdg'),
-        'badge': 'SAVE 33%'
+        'badge': 'BEST VALUE'
     }
 }
 
-FREE_CREDITS = 2
+FREE_CREDITS = 3
 FREE_RESET_DAYS = 3
 
 # ============ IN-MEMORY STORE (Replace with Firestore in production) ============

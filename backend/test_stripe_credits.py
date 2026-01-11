@@ -395,11 +395,11 @@ class TestCreditPackConfiguration(unittest.TestCase):
         pack = CREDIT_PACKS['pack_60']
         self.assertEqual(pack['credits'], 60)
         self.assertEqual(pack['price'], 4800)
-        self.assertEqual(pack['badge'], 'SAVE 33%')
+        self.assertEqual(pack['badge'], 'BEST VALUE')
     
     def test_free_credits_config(self):
         """Test free tier configuration"""
-        self.assertEqual(FREE_CREDITS, 2)
+        self.assertEqual(FREE_CREDITS, 3)
         self.assertEqual(FREE_RESET_DAYS, 3)
 
 
@@ -430,17 +430,25 @@ class TestIntegrationScenarios(unittest.TestCase):
                 headers={'Authorization': 'Bearer fake_token'}
             )
             data = json.loads(response.data)
-            self.assertEqual(data['credits']['total'], FREE_CREDITS)
+            self.assertEqual(data['credits']['total'], FREE_CREDITS)  # 3 free credits
             
-            # 2. Use first free credit
+            # 2. Use first free credit (3 -> 2)
             response = self.client.post(
                 '/credits/use',
                 headers={'Authorization': 'Bearer fake_token'}
             )
             data = json.loads(response.data)
-            self.assertEqual(data['credits_remaining'], 1)
+            self.assertEqual(data['credits_remaining'], FREE_CREDITS - 1)  # 2 remaining
             
-            # 3. Use second free credit
+            # 3. Use second free credit (2 -> 1)
+            response = self.client.post(
+                '/credits/use',
+                headers={'Authorization': 'Bearer fake_token'}
+            )
+            data = json.loads(response.data)
+            self.assertEqual(data['credits_remaining'], FREE_CREDITS - 2)  # 1 remaining
+            
+            # 4. Use third free credit (1 -> 0)
             response = self.client.post(
                 '/credits/use',
                 headers={'Authorization': 'Bearer fake_token'}
@@ -448,7 +456,7 @@ class TestIntegrationScenarios(unittest.TestCase):
             data = json.loads(response.data)
             self.assertEqual(data['credits_remaining'], 0)
             
-            # 4. Try to use more - should fail
+            # 5. Try to use more - should fail
             response = self.client.post(
                 '/credits/use',
                 headers={'Authorization': 'Bearer fake_token'}
