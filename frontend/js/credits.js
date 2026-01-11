@@ -169,7 +169,10 @@ async function purchasePack(packId) {
         
         const data = await response.json();
         
-        if (data.checkout_url) {
+        // Backend returns 'url', redirect to Stripe checkout
+        if (data.url) {
+            window.location.href = data.url;
+        } else if (data.checkout_url) {
             window.location.href = data.checkout_url;
         } else {
             throw new Error('No checkout URL received');

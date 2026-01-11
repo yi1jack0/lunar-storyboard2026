@@ -16,6 +16,7 @@ function initializeApp() {
     console.log('Initializing Lunar Storyboard App...');
     fetchKeywords();
     fetchCreditStatus();
+    fetchCreditPacks();  // Preload credit packs
     
     // Initialize Lucide icons
     if (typeof lucide !== 'undefined') {
