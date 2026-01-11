@@ -1,11 +1,16 @@
 """
 Tests for the refactored backend modules.
-Run with: pytest test_refactored.py -v
+Run with: pytest tests/test_refactored.py -v
 """
 
 import pytest
 import json
+import sys
+import os
 from unittest.mock import patch, MagicMock
+
+# Add parent directory (backend) to path for imports
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 # ==========================================

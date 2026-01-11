@@ -1,15 +1,18 @@
 """
 Tests for Credit UI CSS and JavaScript integration.
-Run with: pytest test_credit_ui.py -v
+Run with: pytest tests/test_credit_ui.py -v
 """
 
 import pytest
 import re
+import sys
 from pathlib import Path
 
+# Add parent directory to path for imports
+sys.path.insert(0, str(Path(__file__).parent.parent))
 
-# Path to the HTML file
-HTML_PATH = Path(__file__).parent.parent / "frontend" / "storyboard-generator.html"
+# Path to the HTML file (backend/tests -> backend -> lunar-storyboard2026 -> frontend)
+HTML_PATH = Path(__file__).parent.parent.parent / "frontend" / "storyboard-generator.html"
 
 
 @pytest.fixture

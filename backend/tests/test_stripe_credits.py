@@ -1,7 +1,6 @@
 """
 Unit Tests for Stripe Credits Module
-Run with: python -m pytest test_stripe_credits.py -v
-Or: python test_stripe_credits.py
+Run with: python -m pytest tests/test_stripe_credits.py -v
 """
 
 import unittest
@@ -11,8 +10,8 @@ import json
 import sys
 import os
 
-# Add parent directory to path for imports
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Add parent directory (backend) to path for imports
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Mock stripe before importing our module
 sys.modules['stripe'] = MagicMock()
