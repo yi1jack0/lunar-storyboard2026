@@ -111,21 +111,38 @@ Write-Host ""
 # Build environment variables string
 $envVars = "GROK_API_KEY=$env:MY_GROK_KEY,GEMINI_API_KEY=$env:MY_GEMINI_KEY"
 
+# Add GOOGLE_CLIENT_ID for OAuth token verification
+$envVars += ",GOOGLE_CLIENT_ID=564440783008-38upbdbim2lv4ipq6la18mq0bfnotlg2.apps.googleusercontent.com"
+
 if (-not [string]::IsNullOrEmpty($env:STRIPE_SECRET_KEY)) {
     $envVars += ",STRIPE_SECRET_KEY=$env:STRIPE_SECRET_KEY"
+    Write-Host "  ✅ STRIPE_SECRET_KEY will be included" -ForegroundColor Green
+} else {
+    Write-Host "  ⚠️ STRIPE_SECRET_KEY not set - credits system will be disabled!" -ForegroundColor Yellow
 }
 if (-not [string]::IsNullOrEmpty($env:STRIPE_WEBHOOK_SECRET)) {
     $envVars += ",STRIPE_WEBHOOK_SECRET=$env:STRIPE_WEBHOOK_SECRET"
+    Write-Host "  ✅ STRIPE_WEBHOOK_SECRET will be included" -ForegroundColor Green
 }
 if (-not [string]::IsNullOrEmpty($env:GEO_RESTRICT_ENABLED)) {
     $envVars += ",GEO_RESTRICT_ENABLED=$env:GEO_RESTRICT_ENABLED"
 }
 
+Write-Host ""
+Write-Host "  Environment variables to deploy:" -ForegroundColor Gray
+Write-Host "  - GROK_API_KEY: Set" -ForegroundColor Gray
+Write-Host "  - GEMINI_API_KEY: Set" -ForegroundColor Gray
+Write-Host "  - GOOGLE_CLIENT_ID: Set" -ForegroundColor Gray
+if (-not [string]::IsNullOrEmpty($env:STRIPE_SECRET_KEY)) {
+    Write-Host "  - STRIPE_SECRET_KEY: Set" -ForegroundColor Gray
+}
+Write-Host ""
+
 # Navigate to backend directory
 Set-Location -Path "$PSScriptRoot\backend"
 
-# Deploy
-gcloud run deploy storyboard-api `
+# Deploy to the correct service name (lunar-storyboard-backend)
+gcloud run deploy lunar-storyboard-backend `
     --source . `
     --region asia-southeast1 `
     --platform managed `
@@ -148,7 +165,7 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host ""
 Write-Host "[5/5] Verifying deployment..." -ForegroundColor Yellow
 
-$SERVICE_URL = gcloud run services describe storyboard-api --region asia-southeast1 --format "value(status.url)"
+$SERVICE_URL = gcloud run services describe lunar-storyboard-backend --region asia-southeast1 --format "value(status.url)"
 
 Write-Host ""
 Write-Host "============================================" -ForegroundColor Green
@@ -163,24 +180,46 @@ Write-Host "Running API tests..." -ForegroundColor Yellow
 Write-Host ""
 
 Write-Host "Test 1: Health Check" -ForegroundColor Gray
-$health = Invoke-RestMethod -Uri "$SERVICE_URL/health" -Method GET
-Write-Host "  ✅ Status: $($health.status)" -ForegroundColor Green
+try {
+    $health = Invoke-RestMethod -Uri "$SERVICE_URL/health" -Method GET
+    Write-Host "  ✅ Status: $($health.status)" -ForegroundColor Green
+} catch {
+    Write-Host "  ❌ Health check failed!" -ForegroundColor Red
+}
 
 Write-Host ""
 Write-Host "Test 2: Keywords API" -ForegroundColor Gray
-$keywords = Invoke-RestMethod -Uri "$SERVICE_URL/keywords/random?count=3" -Method GET
-Write-Host "  ✅ Got $($keywords.keywords.Count) keywords" -ForegroundColor Green
+try {
+    $keywords = Invoke-RestMethod -Uri "$SERVICE_URL/keywords/random?count=3" -Method GET
+    Write-Host "  ✅ Got $($keywords.keywords.Count) keywords" -ForegroundColor Green
+} catch {
+    Write-Host "  ❌ Keywords API failed!" -ForegroundColor Red
+}
 
 Write-Host ""
-Write-Host "Test 3: Templates API" -ForegroundColor Gray
-$templates = Invoke-RestMethod -Uri "$SERVICE_URL/templates" -Method GET
-Write-Host "  ✅ Got $($templates.templates.Count) templates" -ForegroundColor Green
+Write-Host "Test 3: Credit Packs API (Stripe)" -ForegroundColor Gray
+try {
+    $packs = Invoke-RestMethod -Uri "$SERVICE_URL/credits/packs" -Method GET
+    if ($packs.packs -and $packs.packs.Count -gt 0) {
+        Write-Host "  ✅ Got $($packs.packs.Count) credit packs - Stripe is working!" -ForegroundColor Green
+        foreach ($pack in $packs.packs) {
+            Write-Host "     - $($pack.credits) credits @ $($pack.price)" -ForegroundColor Gray
+        }
+    } else {
+        Write-Host "  ⚠️ No credit packs returned" -ForegroundColor Yellow
+    }
+} catch {
+    Write-Host "  ❌ Credit Packs API failed - Stripe module may not be loaded!" -ForegroundColor Red
+    Write-Host "     Make sure STRIPE_SECRET_KEY is set correctly" -ForegroundColor Yellow
+}
 
 Write-Host ""
 Write-Host "============================================" -ForegroundColor Cyan
-Write-Host "  All tests passed! Backend is ready." -ForegroundColor Cyan
+Write-Host "  Deployment Complete!" -ForegroundColor Cyan
 Write-Host "============================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "API Base URL: $SERVICE_URL" -ForegroundColor White
 Write-Host ""
-Write-Host "Update your frontend API_BASE to this URL!" -ForegroundColor Yellow
+
+# Return to original directory
+Set-Location -Path "$PSScriptRoot"

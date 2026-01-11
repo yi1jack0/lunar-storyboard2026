@@ -34,14 +34,14 @@ CREDIT_PACKS = {
         'price': 1200,        # $12.00 in cents
         'price_display': '$12',
         'per_credit': '$1.20',
-        'stripe_price_id': os.environ.get('STRIPE_PRICE_10_PACK', 'price_1SoE9RLtj2CCclIyFD9CXGjT')
+        'stripe_price_id': os.environ.get('STRIPE_PRICE_10_PACK', 'price_1SoH0dDSHTBMOBmxpIHHubgU')
     },
     'pack_25': {
         'credits': 25,
         'price': 2500,        # $25.00
         'price_display': '$25',
         'per_credit': '$1.00',
-        'stripe_price_id': os.environ.get('STRIPE_PRICE_25_PACK', 'price_1SoEAWLtj2CCclIyQQ1ELYlE'),
+        'stripe_price_id': os.environ.get('STRIPE_PRICE_25_PACK', 'price_1SoH1mDSHTBMOBmxBuv2bb1i'),
         'badge': 'POPULAR'
     },
     'pack_60': {
@@ -49,7 +49,7 @@ CREDIT_PACKS = {
         'price': 4800,        # $48.00
         'price_display': '$48',
         'per_credit': '$0.80',
-        'stripe_price_id': os.environ.get('STRIPE_PRICE_60_PACK', 'price_1SoEAwLtj2CCclIyOAJ9HSdg'),
+        'stripe_price_id': os.environ.get('STRIPE_PRICE_60_PACK', 'price_1SoH20DSHTBMOBmxmaph0QF0'),
         'badge': 'BEST VALUE'
     }
 }
