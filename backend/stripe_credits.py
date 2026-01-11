@@ -57,7 +57,7 @@ CREDIT_PACKS = {
 FREE_CREDITS = 3
 FREE_RESET_DAYS = 3
 
-# ============ IN-MEMORY STORE (Replace with Firestore in production) ============
+# ============ IN-MEMORY STORE (for development/testing) ============
 
 # Simple in-memory store for development/testing
 # Structure: { user_id: { email, credits: {paid, free_remaining, free_reset_at}, ... } }
@@ -65,10 +65,10 @@ _users_store = {}
 _purchases_store = []
 
 
-class UserStore:
+class InMemoryUserStore:
     """
-    Abstract user store interface.
-    Replace with Firestore implementation for production.
+    In-memory user store for local development.
+    Data is lost when server restarts.
     """
     
     @staticmethod
@@ -142,10 +142,28 @@ class UserStore:
         return purchase
     
     @staticmethod
+    def get_all_users() -> list:
+        """Get all users (for admin panel)"""
+        users = []
+        for user_id, user_data in _users_store.items():
+            users.append({
+                'id': user_id,
+                'email': user_data.get('email', 'Unknown'),
+                'credits': user_data.get('credits', {}),
+                'total_generations': user_data.get('total_generations', 0)
+            })
+        return users
+    
+    @staticmethod
     def clear_all():
         """Clear all data (for testing)"""
         _users_store.clear()
         _purchases_store.clear()
+
+
+# UserStore will be set to either InMemoryUserStore or FirestoreUserStore
+# based on environment (see bottom of file)
+UserStore = InMemoryUserStore  # Default, may be overwritten below
 
 
 # ============ HELPER FUNCTIONS ============
@@ -543,17 +561,47 @@ def debug_add_credits():
     return jsonify({'success': True, 'added': credits})
 
 
+@credits_bp.route('/credits/debug/users', methods=['GET'])
+def debug_list_users():
+    """Debug endpoint to list all users (REMOVE IN PRODUCTION)"""
+    if os.environ.get('FLASK_ENV') != 'development':
+        return jsonify({'error': 'Not available'}), 404
+    
+    users = UserStore.get_all_users()
+    return jsonify({'users': users})
+
+
+@credits_bp.route('/credits/debug/create-user', methods=['POST'])
+def debug_create_user():
+    """Debug endpoint to create a test user (REMOVE IN PRODUCTION)"""
+    if os.environ.get('FLASK_ENV') != 'development':
+        return jsonify({'error': 'Not available'}), 404
+    
+    data = request.get_json() or {}
+    email = data.get('email', '')
+    
+    if not email:
+        return jsonify({'error': 'email required'}), 400
+    
+    # Generate a simple user ID from email
+    import hashlib
+    user_id = hashlib.md5(email.encode()).hexdigest()[:16]
+    
+    # Check if user already exists
+    existing = UserStore.get_user(user_id)
+    if existing:
+        return jsonify({'error': 'User already exists', 'user': existing}), 409
+    
+    user = UserStore.create_user(user_id, email)
+    return jsonify({'success': True, 'user': user})
+
+
 # ============ FIRESTORE IMPLEMENTATION (Production) ============
 
 class FirestoreUserStore:
     """
-    Firestore implementation of UserStore.
-    Uncomment and use this in production.
-    
-    Required setup:
-    1. pip install firebase-admin
-    2. Set GOOGLE_APPLICATION_CREDENTIALS env var
-    3. Replace UserStore class with this one
+    Firestore implementation of UserStore for production.
+    Cloud Run automatically has access to Firestore via default credentials.
     """
     
     _db = None
@@ -562,7 +610,7 @@ class FirestoreUserStore:
     def _get_db(cls):
         if cls._db is None:
             import firebase_admin
-            from firebase_admin import credentials, firestore
+            from firebase_admin import firestore
             
             # Initialize Firebase (uses default credentials in Cloud Run)
             if not firebase_admin._apps:
@@ -578,12 +626,17 @@ class FirestoreUserStore:
         if doc.exists:
             data = doc.to_dict()
             data['id'] = user_id
+            # Convert Firestore timestamps to ISO strings
+            if 'created_at' in data and hasattr(data['created_at'], 'isoformat'):
+                data['created_at'] = data['created_at'].isoformat()
+            if 'credits' in data and 'free_reset_at' in data['credits']:
+                if hasattr(data['credits']['free_reset_at'], 'isoformat'):
+                    data['credits']['free_reset_at'] = data['credits']['free_reset_at'].isoformat()
             return data
         return None
     
     @classmethod
     def create_user(cls, user_id: str, email: str) -> dict:
-        from datetime import datetime, timedelta
         db = cls._get_db()
         
         now = datetime.utcnow()
@@ -601,7 +654,56 @@ class FirestoreUserStore:
         
         db.collection('users').document(user_id).set(user)
         user['id'] = user_id
+        # Return with ISO strings
+        user['created_at'] = now.isoformat()
+        user['credits']['free_reset_at'] = user['credits']['free_reset_at'].isoformat()
         return user
+    
+    @classmethod
+    def update_user(cls, user_id: str, updates: dict) -> dict | None:
+        db = cls._get_db()
+        user_ref = db.collection('users').document(user_id)
+        
+        if not user_ref.get().exists:
+            return None
+        
+        user_ref.update(updates)
+        return cls.get_user(user_id)
+    
+    @classmethod
+    def update_credits(cls, user_id: str, paid: int = None, free_remaining: int = None,
+                       free_reset_at: str = None) -> dict | None:
+        db = cls._get_db()
+        user_ref = db.collection('users').document(user_id)
+        
+        if not user_ref.get().exists:
+            return None
+        
+        updates = {}
+        if paid is not None:
+            updates['credits.paid'] = paid
+        if free_remaining is not None:
+            updates['credits.free_remaining'] = free_remaining
+        if free_reset_at is not None:
+            updates['credits.free_reset_at'] = datetime.fromisoformat(free_reset_at)
+        
+        if updates:
+            user_ref.update(updates)
+        
+        return cls.get_user(user_id)
+    
+    @classmethod
+    def increment_generations(cls, user_id: str) -> int:
+        from firebase_admin import firestore
+        db = cls._get_db()
+        
+        user_ref = db.collection('users').document(user_id)
+        user_ref.update({
+            'total_generations': firestore.Increment(1)
+        })
+        
+        user = user_ref.get().to_dict()
+        return user.get('total_generations', 0)
     
     @classmethod
     def add_paid_credits(cls, user_id: str, credits: int) -> int:
@@ -613,14 +715,12 @@ class FirestoreUserStore:
             'credits.paid': firestore.Increment(credits)
         })
         
-        # Return new total
         user = user_ref.get().to_dict()
         return user['credits']['paid']
     
     @classmethod
-    def log_purchase(cls, user_id: str, credits: int, amount: int, 
+    def log_purchase(cls, user_id: str, credits: int, amount: int,
                      currency: str, stripe_session_id: str) -> dict:
-        from datetime import datetime
         db = cls._get_db()
         
         purchase = {
@@ -634,7 +734,40 @@ class FirestoreUserStore:
         
         db.collection('purchases').add(purchase)
         return purchase
+    
+    @classmethod
+    def get_all_users(cls) -> list:
+        """Get all users (for admin panel)"""
+        db = cls._get_db()
+        users = []
+        for doc in db.collection('users').stream():
+            user_data = doc.to_dict()
+            user_data['id'] = doc.id
+            # Convert timestamps
+            if 'created_at' in user_data and hasattr(user_data['created_at'], 'isoformat'):
+                user_data['created_at'] = user_data['created_at'].isoformat()
+            if 'credits' in user_data and 'free_reset_at' in user_data['credits']:
+                if hasattr(user_data['credits']['free_reset_at'], 'isoformat'):
+                    user_data['credits']['free_reset_at'] = user_data['credits']['free_reset_at'].isoformat()
+            users.append(user_data)
+        return users
+    
+    @classmethod
+    def clear_all(cls):
+        """Clear all data (for testing only - be careful!)"""
+        pass  # Not implemented for safety
 
 
-# To use Firestore in production, replace:
-# UserStore = FirestoreUserStore
+# ============ AUTO-SELECT STORE BASED ON ENVIRONMENT ============
+# Use Firestore in production (Cloud Run), in-memory for local development
+
+def _is_cloud_run():
+    """Check if running on Cloud Run"""
+    return os.environ.get('K_SERVICE') is not None or os.environ.get('FLASK_ENV') == 'production'
+
+if _is_cloud_run():
+    print("🔥 Using Firestore for persistent storage")
+    UserStore = FirestoreUserStore
+else:
+    print("💾 Using in-memory storage (development mode)")
+    # UserStore is already defined as the in-memory InMemoryUserStore class above

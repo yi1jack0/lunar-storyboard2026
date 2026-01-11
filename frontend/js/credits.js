@@ -161,11 +161,11 @@ function updatePurchaseButton() {
     if (selectedPackId) {
         btn.disabled = false;
         btn.textContent = 'Purchase';
-        btn.classList.add('ready');
+        btn.classList.add('active');
     } else {
         btn.disabled = true;
         btn.textContent = 'Select a pack above';
-        btn.classList.remove('ready');
+        btn.classList.remove('active');
     }
 }
 

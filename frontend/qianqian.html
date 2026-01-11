@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>💝 Qianqian - Credit Manager</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #D2691E;
+            --accent: #FFC107;
+            --bg-cream: #FFF8E7;
+            --text-dark: #1a1a1a;
+            --text-muted: #666;
+            --success: #4CAF50;
+            --error: #F44336;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #FFF8E7 0%, #FFEFD5 100%);
+            min-height: 100vh;
+            padding: 2rem;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .header h1 {
+            font-size: 2rem;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .header p {
+            color: var(--text-muted);
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 1.5rem;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            margin-bottom: 1.5rem;
+        }
+
+        .card h2 {
+            font-size: 1.1rem;
+            color: var(--text-dark);
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .user-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .user-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.75rem 1rem;
+            background: var(--bg-cream);
+            border: 2px solid transparent;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .user-item:hover {
+            border-color: var(--accent);
+        }
+
+        .user-item.selected {
+            border-color: var(--primary);
+            background: #fff3e0;
+        }
+
+        .user-info {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .user-email {
+            font-weight: 600;
+            color: var(--text-dark);
+            font-size: 0.95rem;
+        }
+
+        .user-credits {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .user-badge {
+            background: var(--accent);
+            color: var(--text-dark);
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .credit-input-group {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+
+        .credit-input {
+            flex: 1;
+            padding: 0.75rem 1rem;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            text-align: center;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .credit-input:focus {
+            border-color: var(--primary);
+        }
+
+        .quick-btns {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .quick-btn {
+            padding: 0.5rem 1rem;
+            background: var(--bg-cream);
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .quick-btn:hover {
+            border-color: var(--accent);
+            background: #fff9e6;
+        }
+
+        .add-btn {
+            width: 100%;
+            padding: 1rem;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 1rem;
+        }
+
+        .add-btn:hover:not(:disabled) {
+            background: #b8571a;
+            transform: translateY(-2px);
+        }
+
+        .add-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .status-msg {
+            text-align: center;
+            padding: 1rem;
+            border-radius: 10px;
+            margin-top: 1rem;
+            display: none;
+        }
+
+        .status-msg.success {
+            display: block;
+            background: #e8f5e9;
+            color: var(--success);
+        }
+
+        .status-msg.error {
+            display: block;
+            background: #ffebee;
+            color: var(--error);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 2rem;
+            color: var(--text-muted);
+        }
+
+        .refresh-btn {
+            background: transparent;
+            border: 2px solid var(--primary);
+            color: var(--primary);
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .refresh-btn:hover {
+            background: var(--primary);
+            color: white;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-bottom: 1rem;
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .back-link:hover {
+            text-decoration: underline;
+        }
+
+        .add-user-group {
+            display: flex;
+            gap: 0.75rem;
+        }
+
+        .email-input {
+            flex: 1;
+            padding: 0.75rem 1rem;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 1rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .email-input:focus {
+            border-color: var(--primary);
+        }
+
+        .create-btn {
+            padding: 0.75rem 1.25rem;
+            background: var(--success);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .create-btn:hover {
+            background: #388E3C;
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a href="index.html" class="back-link">← Back to Generator</a>
+        
+        <div class="header">
+            <h1>💝 Qianqian's Credit Manager</h1>
+            <p>Pick a user and add credits to them</p>
+        </div>
+
+        <!-- Add New User Card -->
+        <div class="card">
+            <h2>➕ Add New User</h2>
+            <div class="add-user-group">
+                <input type="email" class="email-input" id="newUserEmail" placeholder="Enter email address...">
+                <button class="create-btn" onclick="createUser()">Create User</button>
+            </div>
+            <div class="status-msg" id="createStatusMsg"></div>
+        </div>
+
+        <div class="card">
+            <h2>
+                👥 Select User 
+                <button class="refresh-btn" onclick="loadUsers()">Refresh</button>
+            </h2>
+            <div class="user-list" id="userList">
+                <div class="empty-state">Loading users...</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>💎 Add Credits</h2>
+            <div class="credit-input-group">
+                <input type="number" class="credit-input" id="creditAmount" value="10" min="1" max="100">
+                <div class="quick-btns">
+                    <button class="quick-btn" onclick="setAmount(5)">+5</button>
+                    <button class="quick-btn" onclick="setAmount(10)">+10</button>
+                    <button class="quick-btn" onclick="setAmount(25)">+25</button>
+                </div>
+            </div>
+            <button class="add-btn" id="addBtn" onclick="addCredits()" disabled>
+                Select a user first
+            </button>
+            <div class="status-msg" id="statusMsg"></div>
+        </div>
+    </div>
+
+    <script>
+        // Use local backend for development
+        const API_BASE = 'http://localhost:8080';
+        
+        let selectedUserId = null;
+        let users = [];
+
+        async function loadUsers() {
+            const userList = document.getElementById('userList');
+            userList.innerHTML = '<div class="empty-state">Loading users...</div>';
+            
+            try {
+                const response = await fetch(`${API_BASE}/credits/debug/users`);
+                if (!response.ok) {
+                    throw new Error('Failed to load users');
+                }
+                
+                const data = await response.json();
+                users = data.users || [];
+                
+                if (users.length === 0) {
+                    userList.innerHTML = '<div class="empty-state">No users found. Users appear after they sign in.</div>';
+                    return;
+                }
+                
+                userList.innerHTML = users.map(user => `
+                    <div class="user-item ${selectedUserId === user.id ? 'selected' : ''}" 
+                         onclick="selectUser('${user.id}')">
+                        <div class="user-info">
+                            <span class="user-email">${user.email}</span>
+                            <span class="user-credits">
+                                💎 ${(user.credits?.paid || 0) + (user.credits?.free_remaining || 0)} total 
+                                (${user.credits?.free_remaining || 0} free, ${user.credits?.paid || 0} paid)
+                            </span>
+                        </div>
+                        <span class="user-badge">${user.total_generations || 0} gen</span>
+                    </div>
+                `).join('');
+                
+            } catch (error) {
+                console.error('Error loading users:', error);
+                userList.innerHTML = `<div class="empty-state">❌ Error: ${error.message}<br>Make sure backend is running locally.</div>`;
+            }
+        }
+
+        function selectUser(userId) {
+            selectedUserId = userId;
+            
+            // Update visual selection
+            document.querySelectorAll('.user-item').forEach(el => {
+                el.classList.remove('selected');
+            });
+            event.currentTarget.classList.add('selected');
+            
+            // Update button
+            const user = users.find(u => u.id === userId);
+            const btn = document.getElementById('addBtn');
+            btn.disabled = false;
+            btn.textContent = `Add Credits to ${user?.email?.split('@')[0] || 'User'}`;
+            
+            // Clear status
+            hideStatus();
+        }
+
+        function setAmount(amount) {
+            document.getElementById('creditAmount').value = amount;
+        }
+
+        async function addCredits() {
+            if (!selectedUserId) {
+                showStatus('Please select a user first', 'error');
+                return;
+            }
+            
+            const credits = parseInt(document.getElementById('creditAmount').value) || 10;
+            const btn = document.getElementById('addBtn');
+            btn.disabled = true;
+            btn.textContent = 'Adding...';
+            
+            try {
+                const response = await fetch(`${API_BASE}/credits/debug/add`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId: selectedUserId, credits })
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Failed to add credits');
+                }
+                
+                showStatus(`✅ Added ${credits} credits successfully!`, 'success');
+                
+                // Refresh user list to show updated credits
+                await loadUsers();
+                
+                // Re-select the user
+                const userItem = document.querySelector(`[onclick="selectUser('${selectedUserId}')"]`);
+                if (userItem) {
+                    userItem.classList.add('selected');
+                }
+                
+                const user = users.find(u => u.id === selectedUserId);
+                btn.disabled = false;
+                btn.textContent = `Add Credits to ${user?.email?.split('@')[0] || 'User'}`;
+                
+            } catch (error) {
+                console.error('Error adding credits:', error);
+                showStatus(`❌ ${error.message}`, 'error');
+                btn.disabled = false;
+                btn.textContent = 'Try Again';
+            }
+        }
+
+        function showStatus(message, type) {
+            const el = document.getElementById('statusMsg');
+            el.textContent = message;
+            el.className = `status-msg ${type}`;
+        }
+
+        function showCreateStatus(message, type) {
+            const el = document.getElementById('createStatusMsg');
+            el.textContent = message;
+            el.className = `status-msg ${type}`;
+        }
+
+        function hideStatus() {
+            document.getElementById('statusMsg').className = 'status-msg';
+        }
+
+        async function createUser() {
+            const emailInput = document.getElementById('newUserEmail');
+            const email = emailInput.value.trim();
+            
+            if (!email) {
+                showCreateStatus('Please enter an email address', 'error');
+                return;
+            }
+            
+            if (!email.includes('@')) {
+                showCreateStatus('Please enter a valid email address', 'error');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_BASE}/credits/debug/create-user`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+                
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    if (response.status === 409) {
+                        showCreateStatus(`User ${email} already exists`, 'error');
+                    } else {
+                        throw new Error(data.error || 'Failed to create user');
+                    }
+                    return;
+                }
+                
+                showCreateStatus(`✅ Created user: ${email}`, 'success');
+                emailInput.value = '';
+                
+                // Refresh user list
+                await loadUsers();
+                
+            } catch (error) {
+                console.error('Error creating user:', error);
+                showCreateStatus(`❌ ${error.message}`, 'error');
+            }
+        }
+
+        // Allow Enter key to create user
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('newUserEmail').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') createUser();
+            });
+        });
+
+        // Load users on page load
+        loadUsers();
+    </script>
+</body>
+</html>

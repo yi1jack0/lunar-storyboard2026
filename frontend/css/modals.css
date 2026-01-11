@@ -160,12 +160,25 @@
     background: rgba(255, 255, 255, 0.15);
     padding: 0.5rem 1rem;
     border-radius: 25px;
-    cursor: pointer;
     transition: all 0.2s;
 }
 
-.credit-display:hover {
-    background: rgba(255, 255, 255, 0.25);
+.buy-credits-btn {
+    background: var(--accent, #FFC107);
+    color: var(--text-dark, #1a1a1a);
+    border: none;
+    padding: 0.35rem 0.75rem;
+    border-radius: 15px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-left: 0.25rem;
+}
+
+.buy-credits-btn:hover {
+    background: #FFD54F;
+    transform: scale(1.05);
 }
 
 .credit-icon {
