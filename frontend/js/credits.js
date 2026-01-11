@@ -1,6 +1,7 @@
 // ===== CREDIT SYSTEM =====
 let userCredits = { paid: 0, free_remaining: 0, total: 0, free_reset_at: null };
 let creditPacks = [];
+let selectedPackId = null;  // Track selected pack for purchase
 
 // Fallback credit packs if API fails
 const FALLBACK_CREDIT_PACKS = [
@@ -119,8 +120,9 @@ function renderCreditPacks() {
     }
     
     container.innerHTML = creditPacks.map(pack => `
-        <div class="credit-pack ${pack.badge === 'POPULAR' ? 'popular' : ''}" 
-             onclick="purchasePack('${pack.id}')">
+        <div class="credit-pack ${pack.badge === 'POPULAR' ? 'popular' : ''} ${selectedPackId === pack.id ? 'selected' : ''}" 
+             data-pack-id="${pack.id}"
+             onclick="selectPack('${pack.id}')">
             <div class="pack-info">
                 <span class="pack-credits">
                     ${pack.credits} credits
@@ -131,27 +133,72 @@ function renderCreditPacks() {
             <span class="pack-price">${pack.price}</span>
         </div>
     `).join('');
+    
+    // Update purchase button state
+    updatePurchaseButton();
+}
+
+function selectPack(packId) {
+    selectedPackId = packId;
+    
+    // Update visual selection
+    document.querySelectorAll('.credit-pack').forEach(el => {
+        el.classList.remove('selected');
+    });
+    const selectedEl = document.querySelector(`[data-pack-id="${packId}"]`);
+    if (selectedEl) {
+        selectedEl.classList.add('selected');
+    }
+    
+    // Update purchase button
+    updatePurchaseButton();
+}
+
+function updatePurchaseButton() {
+    const btn = document.getElementById('purchaseBtn');
+    if (!btn) return;
+    
+    if (selectedPackId) {
+        btn.disabled = false;
+        btn.textContent = 'Purchase';
+        btn.classList.add('ready');
+    } else {
+        btn.disabled = true;
+        btn.textContent = 'Select a pack above';
+        btn.classList.remove('ready');
+    }
 }
 
 function showCreditModal() {
+    selectedPackId = null;  // Reset selection when opening
     fetchCreditPacks();
     fetchCreditStatus();
     document.getElementById('creditModalOverlay').classList.add('show');
+    updatePurchaseButton();
 }
 
 function hideCreditModal(event) {
     if (event && event.target !== event.currentTarget) return;
+    selectedPackId = null;  // Reset selection when closing
     document.getElementById('creditModalOverlay').classList.remove('show');
 }
 
 async function purchasePack(packId) {
+    // Use selectedPackId if no packId provided (called from Purchase button)
+    const targetPackId = packId || selectedPackId;
+    
+    if (!targetPackId) {
+        showError('Please select a credit pack first');
+        return;
+    }
+    
     if (!userCredential) {
         showError('Please sign in to purchase credits');
         return;
     }
     
     try {
-        log(`Creating checkout for ${packId}...`, 'info');
+        log(`Creating checkout for ${targetPackId}...`, 'info');
         
         const response = await fetch(`${API_BASE}/credits/checkout`, {
             method: 'POST',
@@ -159,7 +206,7 @@ async function purchasePack(packId) {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${userCredential}`
             },
-            body: JSON.stringify({ packId: packId })
+            body: JSON.stringify({ packId: targetPackId })
         });
         
         if (!response.ok) {
@@ -169,11 +216,11 @@ async function purchasePack(packId) {
         
         const data = await response.json();
         
-        // Backend returns 'url', redirect to Stripe checkout
-        if (data.url) {
-            window.location.href = data.url;
-        } else if (data.checkout_url) {
-            window.location.href = data.checkout_url;
+        // Backend returns 'url', open Stripe checkout in new tab
+        const checkoutUrl = data.url || data.checkout_url;
+        if (checkoutUrl) {
+            window.open(checkoutUrl, '_blank');  // Open in new tab
+            log('Checkout opened in new tab', 'success');
         } else {
             throw new Error('No checkout URL received');
         }
