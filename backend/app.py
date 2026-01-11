@@ -24,6 +24,14 @@ except ImportError:
     STRIPE_CREDITS_AVAILABLE = False
     print("Warning: stripe_credits module not available. Credit system disabled.")
 
+# Import Geo-restriction middleware (optional)
+try:
+    from middleware.geo_restrict import geo_restrict_middleware
+    GEO_RESTRICT_AVAILABLE = True
+except ImportError:
+    GEO_RESTRICT_AVAILABLE = False
+    print("Warning: geo_restrict module not available. Geo-restriction disabled.")
+
 # Create Flask app
 app = Flask(__name__)
 
@@ -35,6 +43,12 @@ CORS(app, resources={
         "allow_headers": ["Content-Type", "Authorization"]
     }
 })
+
+# Apply geo-restriction middleware (only if enabled via environment variable)
+if GEO_RESTRICT_AVAILABLE:
+    @app.before_request
+    def check_geo_restriction():
+        return geo_restrict_middleware()
 
 # Register Blueprints
 app.register_blueprint(health_bp)
