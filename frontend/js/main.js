@@ -50,16 +50,17 @@ async function fetchKeywords() {
 function renderKeywords() {
     const list = document.getElementById('keywordsList');
     if (!list) return;
-    
+
+    // Render keywords in single column with Lucide outline icons
     list.innerHTML = keywords.map(kw => `
-        <div class="keyword-card ${selectedKeywords.has(kw.id) ? 'selected' : ''}" 
+        <div class="keyword-card${selectedKeywords.has(kw.id) ? ' selected' : ''}"
              data-id="${kw.id}" onclick="toggleKeyword('${kw.id}')">
             ${getIconHTML(kw.id)}
-            <span>${kw.name}</span>
+            <span class="keyword-name">${kw.name}</span>
         </div>
     `).join('');
-    
-    // Initialize Lucide icons
+
+    // Re-initialize Lucide icons after rendering
     if (typeof lucide !== 'undefined') {
         lucide.createIcons();
     }
@@ -93,7 +94,7 @@ function updateUI() {
     const panelInput = document.getElementById('panelCount');
     if (panelInput) {
         panelCount = parseInt(panelInput.value) || 2;
-        panelCount = Math.max(MIN_PANELS, Math.min(MAX_PANELS, panelCount));
+        // No need to clamp, dropdown only allows valid values
         panelInput.value = panelCount;
     }
 
@@ -123,7 +124,8 @@ async function generateStoryboard() {
     if (generateBtn) {
         generateBtn.disabled = true;
         generateBtn.classList.add('loading');
-        generateBtn.textContent = '⏳ Generating...';
+        generateBtn.querySelector('.gen-label').textContent = 'Generating...';
+        generateBtn.querySelector('.gen-icon').textContent = '⏳';
     }
     
     if (summaryContainer) summaryContainer.innerHTML = '';
@@ -213,40 +215,62 @@ async function generateStoryboard() {
         if (generateBtn) {
             generateBtn.disabled = false;
             generateBtn.classList.remove('loading');
-            generateBtn.textContent = '✨ Generate';
+            generateBtn.querySelector('.gen-label').textContent = 'Generate';
+            generateBtn.querySelector('.gen-icon').textContent = '⚡';
         }
     }
 }
 
 function updateLogSummary(tasks) {
     const container = document.getElementById('logSummary');
-    if (!container) return;
+    const bar = document.getElementById('progressBarFill');
+    if (!container || !bar) return;
 
-    container.style.display = tasks && tasks.length ? 'flex' : 'none';
-    if (!tasks || !tasks.length) return;
+    if (!tasks || !tasks.length) {
+        container.style.display = 'none';
+        bar.style.width = '0%';
+        return;
+    }
+
+    container.style.display = 'flex';
+    // Progress: percent of completed or failed steps
+    const total = tasks.length;
+    const done = tasks.filter(t => t.status === 'completed' || t.status === 'failed').length;
+    const percent = Math.round((done / total) * 100);
+    bar.style.width = percent + '%';
 
     container.innerHTML = tasks.map(t => {
         let icon = '⏳';
         let statusClass = 'running';
         let durationHtml = '';
+        let modelHtml = '';
 
         if (t.status === 'completed') {
             icon = '✅';
             statusClass = 'completed';
-            if (t.duration) {
-                durationHtml = `<span class="duration-tag">${t.duration}</span>`;
-            }
-        }
-        if (t.status === 'failed') {
+        } else if (t.status === 'failed') {
             icon = '❌';
             statusClass = 'failed';
+        } else if (t.status === 'pending') {
+            icon = '⏸️';
+            statusClass = 'pending';
+        }
+
+        // Duration formatting (show only when completed or failed)
+        if (t.duration && (t.status === 'completed' || t.status === 'failed')) {
+            durationHtml = `<span class="duration-tag">${t.duration}</span>`;
+        }
+
+        // Model tag (always show if available)
+        if (t.model) {
+            modelHtml = `<span class="model-tag">${t.model}</span>`;
         }
 
         return `
             <div class="status-badge ${statusClass}">
                 <span>${icon} ${t.name}</span>
                 ${durationHtml}
-                <span class="model-tag">${t.model}</span>
+                ${modelHtml}
             </div>
         `;
     }).join('');

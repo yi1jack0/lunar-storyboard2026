@@ -2,6 +2,13 @@
 let userCredits = { paid: 0, free_remaining: 0, total: 0, free_reset_at: null };
 let creditPacks = [];
 
+// Fallback credit packs if API fails
+const FALLBACK_CREDIT_PACKS = [
+    { id: 'pack_10', credits: 10, price: '$12', price_per_credit: '$1.20', badge: null },
+    { id: 'pack_25', credits: 25, price: '$25', price_per_credit: '$1.00', badge: 'POPULAR' },
+    { id: 'pack_60', credits: 60, price: '$48', price_per_credit: '$0.80', badge: 'BEST VALUE' }
+];
+
 async function fetchCreditStatus() {
     if (!userCredential) {
         return;
@@ -21,6 +28,8 @@ async function fetchCreditStatus() {
                 free_reset_at: data.free_reset_at || null
             };
             updateCreditDisplay();
+        } else {
+            console.warn('Credit status endpoint not available');
         }
     } catch (error) {
         console.error('Failed to fetch credits:', error);
@@ -34,9 +43,17 @@ async function fetchCreditPacks() {
             const data = await response.json();
             creditPacks = data.packs || [];
             renderCreditPacks();
+        } else {
+            // Use fallback packs if API not available
+            console.warn('Credit packs API not available, using fallback');
+            creditPacks = FALLBACK_CREDIT_PACKS;
+            renderCreditPacks();
         }
     } catch (error) {
         console.error('Failed to fetch credit packs:', error);
+        // Use fallback packs on error
+        creditPacks = FALLBACK_CREDIT_PACKS;
+        renderCreditPacks();
     }
 }
 
@@ -94,19 +111,24 @@ function updateCreditDisplay() {
 
 function renderCreditPacks() {
     const container = document.getElementById('creditPacks');
-    if (!container || !creditPacks.length) return;
+    if (!container) return;
+    
+    if (!creditPacks || !creditPacks.length) {
+        container.innerHTML = '<div class="no-packs">Loading credit packs...</div>';
+        return;
+    }
     
     container.innerHTML = creditPacks.map(pack => `
         <div class="credit-pack ${pack.badge === 'POPULAR' ? 'popular' : ''}" 
-             onclick="purchasePack('${pack.pack_id}')">
+             onclick="purchasePack('${pack.id}')">
             <div class="pack-info">
                 <span class="pack-credits">
                     ${pack.credits} credits
                     ${pack.badge ? `<span class="pack-badge">${pack.badge}</span>` : ''}
                 </span>
-                <span class="pack-price-per">${pack.per_credit} per credit</span>
+                <span class="pack-price-per">${pack.price_per_credit} per credit</span>
             </div>
-            <span class="pack-price">${pack.price_display}</span>
+            <span class="pack-price">${pack.price}</span>
         </div>
     `).join('');
 }
@@ -137,7 +159,7 @@ async function purchasePack(packId) {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${userCredential}`
             },
-            body: JSON.stringify({ pack_id: packId })
+            body: JSON.stringify({ packId: packId })
         });
         
         if (!response.ok) {

@@ -11,16 +11,112 @@ html {
 
 body {
     font-family: 'Inter', system-ui, sans-serif;
-    background: var(--bg-peach);
+    background: linear-gradient(180deg, #FFDAB9 0%, #FFE4C4 50%, #FFDAB9 100%);
     color: var(--text-dark);
     min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
 }
 
 /* ===== 3-COLUMN GRID LAYOUT ===== */
 .app-layout {
     display: grid;
-    grid-template-columns: 300px 1fr 330px;
-    min-height: 100vh;
+    grid-template-columns: 280px 1fr 250px;
+    min-height: calc(100vh - 50px);
     gap: 1rem;
     padding: 1rem;
+    position: relative;
+    z-index: 1;
+}
+
+/* ===== RIGHT SIDEBAR ===== */
+.right-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    height: fit-content;
+}
+
+.sidebar-section {
+    background: var(--bg-cream);
+    border: 2px solid var(--border-gold);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.sidebar-section .section-header {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.6rem 0.75rem;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.sidebar-section .toggle-icon {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.sidebar-section .section-content {
+    padding: 0.5rem 0.75rem;
+}
+
+.sidebar-section .section-content.collapsed {
+    display: none;
+}
+
+.sidebar-section .empty-state {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    text-align: center;
+    padding: 0.5rem;
+}
+
+/* Reference decoration (cloud image) */
+.reference-decoration {
+    width: 100%;
+    height: 80px;
+    background: linear-gradient(180deg, #FFE4B5 0%, #FFDAB9 100%);
+    border-radius: 40px 40px 20px 20px;
+    margin-top: 0.5rem;
+    position: relative;
+}
+
+/* ===== BACKGROUND DECORATIONS ===== */
+.bg-decoration {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 200px;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+}
+
+.bg-wave {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 100px;
+    background: linear-gradient(180deg, transparent 0%, rgba(255, 127, 80, 0.3) 100%);
+    border-radius: 100% 100% 0 0;
+}
+
+.bg-clouds {
+    position: absolute;
+    bottom: 50px;
+    right: 50px;
+    width: 150px;
+    height: 60px;
+    background: linear-gradient(180deg, #FFE4B5 0%, #FFDAB9 100%);
+    border-radius: 50px;
+    opacity: 0.7;
 }

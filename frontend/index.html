@@ -59,6 +59,41 @@
             }
         }
 
+        // Initialize Google Sign-In after components are loaded
+        function initializeGoogleSignIn() {
+            const gIdOnload = document.getElementById('g_id_onload');
+            if (!gIdOnload) {
+                console.error('Google Sign-In element not found');
+                return;
+            }
+            
+            const clientId = gIdOnload.getAttribute('data-client_id');
+            console.log('Initializing Google Sign-In with client ID:', clientId);
+            
+            if (typeof google !== 'undefined' && google.accounts) {
+                google.accounts.id.initialize({
+                    client_id: clientId,
+                    callback: handleCredentialResponse,
+                    auto_select: false
+                });
+                
+                google.accounts.id.renderButton(
+                    document.querySelector('.g_id_signin'),
+                    { 
+                        type: 'standard',
+                        size: 'large',
+                        theme: 'outline',
+                        text: 'sign_in_with',
+                        shape: 'pill',
+                        logo_alignment: 'left'
+                    }
+                );
+                console.log('Google Sign-In button rendered');
+            } else {
+                console.error('Google accounts library not loaded');
+            }
+        }
+
         // Load all components
         async function loadAllComponents() {
             await Promise.all([
@@ -67,6 +102,14 @@
                 loadComponent('modals-placeholder', 'components/modals.html'),
                 loadComponent('login-overlay-placeholder', 'components/login-overlay.html')
             ]);
+
+            // Re-initialize Google Sign-In after components are loaded
+            initializeGoogleSignIn();
+
+            // Initialize dev mode if enabled
+            if (typeof initDevMode === 'function') {
+                initDevMode();
+            }
 
             // Initialize the application after components are loaded
             initializeApp();

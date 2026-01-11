@@ -1,132 +1,115 @@
-<!-- Main Layout Container -->
-<div class="app-container">
-    <!-- Left Sidebar -->
-    <aside class="sidebar left-sidebar">
-        <div class="sidebar-content">
-            <div class="sidebar-section">
-                <h3>📖 Story Templates</h3>
-                <div class="template-list" id="templateList">
-                    <!-- Templates loaded dynamically -->
-                </div>
+<!-- Main App Layout -->
+<div class="app-layout">
+    <!-- LEFT SIDEBAR -->
+    <aside class="left-sidebar">
+        <h2 class="section-title">Keywords</h2>
+        <div class="keywords-grid" id="keywordsList">
+            <!-- Keywords loaded dynamically in 2-column grid -->
+        </div>
+
+        <div class="length-control">
+            <label for="panelCount">Length:</label>
+            <select id="panelCount" class="length-select" onchange="updateUI()">
+                <option value="2">2 scenes</option>
+                <option value="3">3 scenes</option>
+                <option value="4">4 scenes</option>
+                <option value="5">5 scenes</option>
+                <option value="6">6 scenes</option>
+            </select>
+        </div>
+
+        <button class="generate-btn" id="generateBtn" onclick="generateStoryboard()" disabled>
+            <span class="gen-icon">⚡</span>
+            <span class="gen-label">Generate</span>
+        </button>
+
+        <!-- Progress Section -->
+        <div class="progress-section" id="progressSection">
+            <div class="progress-title">Progress</div>
+            <div class="progress-bar-bg">
+                <div class="progress-bar-fill" id="progressBarFill"></div>
             </div>
+            <div class="progress-steps" id="logSummary"></div>
+        </div>
 
-            <div class="sidebar-section">
-                <h3>🎨 Style Options</h3>
-                <div class="style-options">
-                    <div class="option-group">
-                        <label class="option-label">Art Style</label>
-                        <select id="artStyle" class="style-select">
-                            <option value="digital">Digital Art</option>
-                            <option value="watercolor">Watercolor</option>
-                            <option value="anime">Anime</option>
-                            <option value="realistic">Realistic</option>
-                            <option value="cartoon">Cartoon</option>
-                        </select>
-                    </div>
-
-                    <div class="option-group">
-                        <label class="option-label">Color Palette</label>
-                        <select id="colorPalette" class="style-select">
-                            <option value="warm">Warm & Cozy</option>
-                            <option value="cool">Cool & Fresh</option>
-                            <option value="vibrant">Vibrant</option>
-                            <option value="monochrome">Monochrome</option>
-                            <option value="pastel">Pastel</option>
-                        </select>
-                    </div>
-
-                    <div class="option-group">
-                        <label class="option-label">Composition</label>
-                        <select id="composition" class="style-select">
-                            <option value="wide">Wide Shot</option>
-                            <option value="closeup">Close-up</option>
-                            <option value="portrait">Portrait</option>
-                            <option value="landscape">Landscape</option>
-                        </select>
-                    </div>
-                </div>
+        <!-- Log at bottom of left sidebar -->
+        <div class="log-panel" id="logPanel">
+            <div class="log-content" id="logContent">
+                <div class="log-entry">Ready...</div>
             </div>
         </div>
     </aside>
 
-    <!-- Main Content Area -->
+    <!-- MAIN CONTENT -->
     <main class="main-content">
-        <div class="content-wrapper">
-            <!-- Story Input Section -->
-            <section class="story-input-section">
-                <div class="input-header">
-                    <h2>✨ Create Your Lunar New Year Storyboard</h2>
-                    <p>Transform your story into beautiful visual scenes</p>
+        <!-- Decorative border frame -->
+        <div class="storyboard-frame">
+            <div class="storyboard-container" id="storyboardContainer">
+                <div class="storyboard-placeholder" id="placeholder">
+                    <p>Select keywords and generate your<br>Lunar New Year Storyboard!</p>
+                    <div class="placeholder-icon"><img src="assets/horse_G2.svg" alt="Horse" style="width: 128px; height: 128px; display: block; margin: 0 auto;"></div>
                 </div>
-
-                <div class="story-input-container">
-                    <textarea
-                        id="storyInput"
-                        class="story-textarea"
-                        placeholder="Enter your story here... (e.g., 'A young dragon celebrates Lunar New Year with fireworks and family gatherings')"
-                        maxlength="2000"
-                    ></textarea>
-                    <div class="input-footer">
-                        <span class="char-count" id="charCount">0/2000</span>
-                        <button class="generate-btn" id="generateBtn" onclick="generateStoryboard()">
-                            🎨 Generate Storyboard
-                        </button>
+                
+                <!-- Dual Storyboard Display -->
+                <div class="dual-storyboard" id="dualStoryboard" style="display:none">
+                    <div class="storyboard-panel">
+                        <div class="panel-label">🎯 Controlled</div>
+                        <img class="storyboard-image" id="storyboardControlled" onclick="openLightbox('controlled')">
+                        <button class="regenerate-btn show" onclick="regenerateStoryboard('controlled')">🔄 Regen</button>
+                    </div>
+                    <div class="storyboard-panel">
+                        <div class="panel-label">📖 Story</div>
+                        <img class="storyboard-image" id="storyboardStory" onclick="openLightbox('story')">
+                        <button class="regenerate-btn show" onclick="regenerateStoryboard('story')">🔄 Regen</button>
                     </div>
                 </div>
-            </section>
-
-            <!-- Storyboard Display -->
-            <section class="storyboard-section" id="storyboardSection" style="display: none;">
-                <div class="storyboard-header">
-                    <h2>🎭 Your Storyboard</h2>
-                    <div class="storyboard-actions">
-                        <button class="action-btn" onclick="downloadStoryboard()">
-                            ⬇ Download All
-                        </button>
-                        <button class="action-btn" onclick="regenerateStoryboard()">
-                            🔄 Regenerate
-                        </button>
-                    </div>
-                </div>
-
-                <div class="storyboard-grid" id="storyboardGrid">
-                    <!-- Storyboard panels loaded dynamically -->
-                </div>
-            </section>
-
-            <!-- Loading State -->
-            <div class="loading-container" id="loadingContainer" style="display: none;">
-                <div class="loading-spinner"></div>
-                <p>🎨 Generating your storyboard...</p>
-                <div class="loading-progress">
-                    <div class="progress-bar" id="progressBar"></div>
-                    <span class="progress-text" id="progressText">Initializing...</span>
+            </div>
+        </div>
+        
+        <!-- Story Panel (hidden by default, shown when dropdown clicked) -->
+        <div class="story-panel collapsed" id="storyPanel">
+            <div class="story-content">
+                <div class="prompt-section">
+                    <h4>📖 Story</h4>
+                    <p id="storyText" class="story-text"></p>
                 </div>
             </div>
         </div>
     </main>
 
-    <!-- Right Sidebar -->
-    <aside class="sidebar right-sidebar">
-        <div class="sidebar-content">
-            <div class="sidebar-section">
-                <h3>💎 Credits</h3>
-                <div class="credit-display">
-                    <div class="credit-count" id="creditCount">0</div>
-                    <button class="credit-btn" onclick="showCreditModal()">Buy More</button>
-                </div>
-                <div class="credit-breakdown">
-                    <span class="credit-item free">🎁 <span id="freeCreditsDisplay">0</span> free</span>
-                    <span class="credit-item paid">💳 <span id="paidCreditsDisplay">0</span> paid</span>
-                </div>
+    <!-- RIGHT SIDEBAR -->
+    <aside class="right-sidebar">
+        <div class="sidebar-section">
+            <button class="section-header" onclick="toggleSection('historyGrid', this)">
+                <span>History</span>
+                <span class="toggle-icon">∧</span>
+            </button>
+            <div class="section-content" id="historyGrid">
+                <div class="empty-state">No history yet</div>
             </div>
+        </div>
 
-            <div class="sidebar-section">
-                <h3>📋 Generation History</h3>
-                <div class="history-list" id="historyList">
-                    <!-- History items loaded dynamically -->
-                </div>
+        <div class="sidebar-section">
+            <button class="section-header" onclick="toggleSection('referencesGrid', this)">
+                <span>References</span>
+                <span class="toggle-icon">∧</span>
+            </button>
+            <div class="section-content references-grid" id="referencesGrid">
+                <div class="empty-state">Generated during creation</div>
+                <!-- Decorative cloud image -->
+                <div class="reference-decoration"></div>
             </div>
+        </div>
+    </aside>
+</div>
+
+<!-- Background decorations -->
+<div class="bg-decoration">
+    <div class="bg-wave"></div>
+    <div class="bg-clouds"></div>
+</div>
+            </div>
+            <button class="log-clear-btn" onclick="clearLog()">Clear Log</button>
         </div>
     </aside>
 </div>

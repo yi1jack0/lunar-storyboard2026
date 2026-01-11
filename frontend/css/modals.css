@@ -9,6 +9,29 @@
     justify-content: center;
 }
 
+/* Dev Mode Bypass Button */
+.dev-bypass {
+    margin-top: 1rem;
+}
+
+.dev-bypass-btn {
+    width: 100%;
+    padding: 0.75rem 1.5rem;
+    background: #333;
+    color: #0f0;
+    border: 2px dashed #0f0;
+    border-radius: 8px;
+    font-family: monospace;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.dev-bypass-btn:hover {
+    background: #0f0;
+    color: #000;
+}
+
 .lightbox.show {
     display: flex;
 }

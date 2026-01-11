@@ -3,39 +3,63 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0.75rem 1.5rem;
-    background: var(--primary);
+    padding: 0.5rem 1rem;
+    background: linear-gradient(135deg, #D2691E 0%, #CD853F 100%);
     color: white;
 }
 
 .header-left {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.5rem;
 }
 
 .header-fu {
-    font-size: 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    background: #8B0000;
+    border-radius: 6px;
+    font-size: 1.4rem;
     font-weight: bold;
 }
 
 .header-title {
-    font-size: 1.5rem;
+    font-size: 1.25rem;
     font-weight: 700;
     letter-spacing: 0.5px;
 }
 
+.header-dropdown-icon {
+    font-size: 0.7rem;
+    opacity: 0.8;
+    margin-left: 0.25rem;
+}
+
+/* Story dropdown button in center */
 .story-dropdown-btn {
-    background: var(--bg-cream);
-    border: 2px solid var(--accent);
-    border-radius: 8px;
-    padding: 0.5rem 1rem;
-    color: var(--primary);
+    background: rgba(255, 255, 255, 0.9);
+    border: none;
+    border-radius: 25px;
+    padding: 0.5rem 1.25rem;
+    color: var(--text-muted);
+    font-size: 0.9rem;
     font-weight: 500;
     cursor: pointer;
     transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
 }
 
 .story-dropdown-btn:hover {
     background: white;
+    color: var(--primary);
+}
+
+.dropdown-arrow {
+    font-size: 0.7rem;
+    opacity: 0.6;
 }
