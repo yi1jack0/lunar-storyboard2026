@@ -1081,6 +1081,289 @@
             border-radius: 8px;
             cursor: pointer;
         }
+
+        /* ===== CREDIT SYSTEM UI ===== */
+        .credit-display {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            background: rgba(255, 255, 255, 0.15);
+            padding: 0.5rem 1rem;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .credit-display:hover {
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        .credit-icon {
+            font-size: 1.2rem;
+        }
+
+        .credit-count {
+            font-weight: 700;
+            font-size: 1rem;
+        }
+
+        .credit-label {
+            font-size: 0.8rem;
+            opacity: 0.9;
+        }
+
+        .credit-badge {
+            background: var(--accent);
+            color: var(--text-dark);
+            padding: 0.2rem 0.5rem;
+            border-radius: 10px;
+            font-size: 0.7rem;
+            font-weight: 700;
+        }
+
+        .credit-badge.free {
+            background: #4CAF50;
+            color: white;
+        }
+
+        .credit-badge.low {
+            background: #FF9800;
+            color: white;
+        }
+
+        .credit-badge.empty {
+            background: #F44336;
+            color: white;
+        }
+
+        /* Credit Modal */
+        .credit-modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.6);
+            z-index: 3000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .credit-modal-overlay.show {
+            display: flex;
+        }
+
+        .credit-modal {
+            background: white;
+            border-radius: 20px;
+            padding: 2rem;
+            max-width: 500px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            border: 3px solid var(--accent);
+        }
+
+        .credit-modal-header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .credit-modal-header h2 {
+            color: var(--primary);
+            font-size: 1.5rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .credit-modal-header p {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .credit-balance {
+            background: linear-gradient(135deg, var(--bg-cream), #fff);
+            border-radius: 15px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            text-align: center;
+            border: 2px solid var(--border-gold);
+        }
+
+        .balance-amount {
+            font-size: 3rem;
+            font-weight: 800;
+            color: var(--primary);
+        }
+
+        .balance-breakdown {
+            display: flex;
+            justify-content: center;
+            gap: 1.5rem;
+            margin-top: 0.75rem;
+            font-size: 0.85rem;
+        }
+
+        .balance-item {
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+        }
+
+        .balance-item.free {
+            color: #4CAF50;
+        }
+
+        .balance-item.paid {
+            color: var(--primary);
+        }
+
+        .free-reset-info {
+            margin-top: 1rem;
+            padding: 0.75rem;
+            background: rgba(76, 175, 80, 0.1);
+            border-radius: 8px;
+            font-size: 0.8rem;
+            color: #2e7d32;
+        }
+
+        /* Credit Packs */
+        .credit-packs {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        .credit-pack {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1rem 1.25rem;
+            background: var(--bg-card);
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .credit-pack:hover {
+            border-color: var(--accent);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .credit-pack.popular {
+            border-color: var(--accent);
+            background: linear-gradient(135deg, #fff9e6, #fff);
+        }
+
+        .pack-info {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .pack-credits {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--text-dark);
+        }
+
+        .pack-price-per {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .pack-badge {
+            font-size: 0.65rem;
+            background: var(--accent);
+            color: var(--text-dark);
+            padding: 0.2rem 0.5rem;
+            border-radius: 8px;
+            font-weight: 700;
+            margin-left: 0.5rem;
+        }
+
+        .pack-price {
+            font-size: 1.3rem;
+            font-weight: 800;
+            color: var(--button);
+        }
+
+        .credit-modal-close {
+            display: block;
+            width: 100%;
+            padding: 0.75rem;
+            margin-top: 1.5rem;
+            background: transparent;
+            border: 2px solid var(--text-muted);
+            border-radius: 10px;
+            color: var(--text-muted);
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .credit-modal-close:hover {
+            background: var(--bg-cream);
+        }
+
+        /* Insufficient Credits Warning */
+        .insufficient-credits-warning {
+            display: none;
+            background: #fff3e0;
+            border: 2px solid #FF9800;
+            border-radius: 12px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+
+        .insufficient-credits-warning.show {
+            display: block;
+        }
+
+        .insufficient-credits-warning p {
+            color: #e65100;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        .insufficient-credits-warning button {
+            background: var(--button);
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        /* Mobile responsive credits */
+        @media (max-width: 768px) {
+            .credit-display {
+                padding: 0.4rem 0.75rem;
+            }
+
+            .credit-count {
+                font-size: 0.9rem;
+            }
+
+            .credit-label {
+                display: none;
+            }
+
+            .credit-modal {
+                padding: 1.5rem;
+                margin: 1rem;
+            }
+
+            .balance-amount {
+                font-size: 2.5rem;
+            }
+
+            .credit-pack {
+                padding: 0.75rem 1rem;
+            }
+        }
     </style>
 </head>
 
@@ -1124,7 +1407,42 @@
             <div class="header-fu">福</div>
             <h1 class="header-title">CNY Storyboard</h1>
         </div>
+        <!-- Credit Display -->
+        <div class="credit-display" id="creditDisplay" onclick="showCreditModal()" title="Click to buy credits">
+            <span class="credit-icon">💎</span>
+            <span class="credit-count" id="creditCount">--</span>
+            <span class="credit-label">credits</span>
+            <span class="credit-badge" id="creditBadge" style="display:none">FREE</span>
+        </div>
     </header>
+
+    <!-- Credit Modal -->
+    <div class="credit-modal-overlay" id="creditModalOverlay" onclick="hideCreditModal(event)">
+        <div class="credit-modal" onclick="event.stopPropagation()">
+            <div class="credit-modal-header">
+                <h2>💎 Your Credits</h2>
+                <p>Each storyboard generation uses 1 credit</p>
+            </div>
+            
+            <div class="credit-balance">
+                <div class="balance-amount" id="modalCreditCount">0</div>
+                <div class="balance-breakdown">
+                    <span class="balance-item free">🎁 <span id="freeCredits">0</span> free</span>
+                    <span class="balance-item paid">💳 <span id="paidCredits">0</span> paid</span>
+                </div>
+                <div class="free-reset-info" id="freeResetInfo" style="display:none">
+                    ⏰ Free credits reset: <span id="freeResetTime">--</span>
+                </div>
+            </div>
+            
+            <h3 style="margin-bottom: 1rem; color: var(--primary);">Buy Credit Packs</h3>
+            <div class="credit-packs" id="creditPacks">
+                <!-- Packs loaded dynamically -->
+            </div>
+            
+            <button class="credit-modal-close" onclick="hideCreditModal()">Close</button>
+        </div>
+    </div>
 
     <!-- Main App Layout -->
     <div class="app-layout">
@@ -1277,6 +1595,9 @@
             userCredential = response.credential;
             document.getElementById('loginOverlay').classList.add('hidden');
             log('Signed in successfully!', 'success');
+            
+            // Fetch credit status after login
+            fetchCreditStatus();
         }
 
         // Toggle collapsible sections in right sidebar
@@ -1351,7 +1672,230 @@
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
             fetchKeywords();
+            fetchCreditStatus(); // Load credit status on page load
         });
+
+        // ===== CREDIT SYSTEM FUNCTIONS =====
+        let userCredits = { paid: 0, free_remaining: 0, total: 0, free_reset_at: null };
+        let creditPacks = [];
+
+        async function fetchCreditStatus() {
+            if (!userCredential) {
+                // Not logged in yet, will retry after login
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_BASE}/credits/status`, {
+                    headers: { 'Authorization': `Bearer ${userCredential}` }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    userCredits = {
+                        paid: data.paid_credits || 0,
+                        free_remaining: data.free_credits || 0,
+                        total: data.total_credits || 0,
+                        free_reset_at: data.free_reset_at || null
+                    };
+                    updateCreditDisplay();
+                }
+            } catch (error) {
+                console.error('Failed to fetch credits:', error);
+            }
+        }
+
+        async function fetchCreditPacks() {
+            try {
+                const response = await fetch(`${API_BASE}/credits/packs`);
+                if (response.ok) {
+                    const data = await response.json();
+                    creditPacks = data.packs || [];
+                    renderCreditPacks();
+                }
+            } catch (error) {
+                console.error('Failed to fetch credit packs:', error);
+            }
+        }
+
+        function updateCreditDisplay() {
+            const countEl = document.getElementById('creditCount');
+            const badgeEl = document.getElementById('creditBadge');
+            const modalCountEl = document.getElementById('modalCreditCount');
+            const freeEl = document.getElementById('freeCredits');
+            const paidEl = document.getElementById('paidCredits');
+            
+            if (countEl) countEl.textContent = userCredits.total;
+            if (modalCountEl) modalCountEl.textContent = userCredits.total;
+            if (freeEl) freeEl.textContent = userCredits.free_remaining;
+            if (paidEl) paidEl.textContent = userCredits.paid;
+            
+            // Update badge
+            if (badgeEl) {
+                if (userCredits.total === 0) {
+                    badgeEl.textContent = 'EMPTY';
+                    badgeEl.className = 'credit-badge empty';
+                    badgeEl.style.display = 'inline';
+                } else if (userCredits.free_remaining > 0) {
+                    badgeEl.textContent = 'FREE';
+                    badgeEl.className = 'credit-badge free';
+                    badgeEl.style.display = 'inline';
+                } else if (userCredits.total <= 2) {
+                    badgeEl.textContent = 'LOW';
+                    badgeEl.className = 'credit-badge low';
+                    badgeEl.style.display = 'inline';
+                } else {
+                    badgeEl.style.display = 'none';
+                }
+            }
+            
+            // Update free reset info
+            const resetInfoEl = document.getElementById('freeResetInfo');
+            const resetTimeEl = document.getElementById('freeResetTime');
+            if (resetInfoEl && resetTimeEl && userCredits.free_reset_at) {
+                const resetDate = new Date(userCredits.free_reset_at);
+                const now = new Date();
+                if (resetDate > now) {
+                    const diffMs = resetDate - now;
+                    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+                    const diffDays = Math.floor(diffHours / 24);
+                    
+                    if (diffDays > 0) {
+                        resetTimeEl.textContent = `${diffDays}d ${diffHours % 24}h`;
+                    } else {
+                        resetTimeEl.textContent = `${diffHours}h`;
+                    }
+                    resetInfoEl.style.display = 'block';
+                } else {
+                    resetInfoEl.style.display = 'none';
+                }
+            }
+        }
+
+        function renderCreditPacks() {
+            const container = document.getElementById('creditPacks');
+            if (!container || !creditPacks.length) return;
+            
+            container.innerHTML = creditPacks.map(pack => `
+                <div class="credit-pack ${pack.badge === 'POPULAR' ? 'popular' : ''}" 
+                     onclick="purchasePack('${pack.pack_id}')">
+                    <div class="pack-info">
+                        <span class="pack-credits">
+                            ${pack.credits} credits
+                            ${pack.badge ? `<span class="pack-badge">${pack.badge}</span>` : ''}
+                        </span>
+                        <span class="pack-price-per">${pack.per_credit} per credit</span>
+                    </div>
+                    <span class="pack-price">${pack.price_display}</span>
+                </div>
+            `).join('');
+        }
+
+        function showCreditModal() {
+            fetchCreditPacks(); // Refresh packs
+            fetchCreditStatus(); // Refresh status
+            document.getElementById('creditModalOverlay').classList.add('show');
+        }
+
+        function hideCreditModal(event) {
+            if (event && event.target !== event.currentTarget) return;
+            document.getElementById('creditModalOverlay').classList.remove('show');
+        }
+
+        async function purchasePack(packId) {
+            if (!userCredential) {
+                showError('Please sign in to purchase credits');
+                return;
+            }
+            
+            try {
+                log(`Creating checkout for ${packId}...`, 'info');
+                
+                const response = await fetch(`${API_BASE}/credits/checkout`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${userCredential}`
+                    },
+                    body: JSON.stringify({ pack_id: packId })
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Checkout failed');
+                }
+                
+                const data = await response.json();
+                
+                if (data.checkout_url) {
+                    // Redirect to Stripe Checkout
+                    window.location.href = data.checkout_url;
+                } else {
+                    throw new Error('No checkout URL received');
+                }
+            } catch (error) {
+                log(`Checkout error: ${error.message}`, 'error');
+                showError(error.message);
+            }
+        }
+
+        async function useCredit() {
+            if (!userCredential) return false;
+            
+            try {
+                const response = await fetch(`${API_BASE}/credits/use`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${userCredential}`
+                    }
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    if (error.error && error.error.includes('Insufficient')) {
+                        showCreditModal();
+                        return false;
+                    }
+                    throw new Error(error.error || 'Failed to use credit');
+                }
+                
+                const data = await response.json();
+                userCredits = {
+                    paid: data.paid_credits || 0,
+                    free_remaining: data.free_credits || 0,
+                    total: data.remaining_credits || 0,
+                    free_reset_at: userCredits.free_reset_at
+                };
+                updateCreditDisplay();
+                return true;
+            } catch (error) {
+                log(`Credit error: ${error.message}`, 'error');
+                return false;
+            }
+        }
+
+        async function refundCredit() {
+            if (!userCredential) return;
+            
+            try {
+                await fetch(`${API_BASE}/credits/refund`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${userCredential}`
+                    }
+                });
+                await fetchCreditStatus();
+            } catch (error) {
+                console.error('Refund failed:', error);
+            }
+        }
+
+        function hasCredits() {
+            return userCredits.total > 0;
+        }
+        // ===== END CREDIT SYSTEM =====
 
         // Fetch keywords and randomly select 2
         async function fetchKeywords() {
