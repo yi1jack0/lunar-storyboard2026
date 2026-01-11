@@ -1,0 +1,503 @@
+// ===== STATE MANAGEMENT =====
+let keywords = [];
+let selectedKeywords = new Set();
+let panelCount = 2;
+let sessionId = null;
+let currentImageB64 = null;
+let currentControlledB64 = null;
+let currentStoryB64 = null;
+let currentStoryText = '';
+let historyImages = [];
+let referenceImages = {};
+let userCredential = null;
+
+// ===== INITIALIZATION =====
+function initializeApp() {
+    console.log('Initializing Lunar Storyboard App...');
+    fetchKeywords();
+    fetchCreditStatus();
+    
+    // Initialize Lucide icons
+    if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+    }
+}
+
+// ===== KEYWORD FUNCTIONS =====
+async function fetchKeywords() {
+    try {
+        log('Loading keywords...', 'info');
+        const response = await fetch(`${API_BASE}/keywords/random?count=6`);
+        const data = await response.json();
+        keywords = data.keywords || [];
+
+        // Randomly select 2 keywords on init
+        if (keywords.length >= 2) {
+            const shuffled = [...keywords].sort(() => 0.5 - Math.random());
+            selectedKeywords.add(shuffled[0].id);
+            selectedKeywords.add(shuffled[1].id);
+        }
+
+        renderKeywords();
+        updateUI();
+        log('Ready! 2 keywords pre-selected', 'success');
+    } catch (error) {
+        log('Failed to load keywords', 'error');
+        showError('Failed to load keywords. Please refresh.');
+    }
+}
+
+function renderKeywords() {
+    const list = document.getElementById('keywordsList');
+    if (!list) return;
+    
+    list.innerHTML = keywords.map(kw => `
+        <div class="keyword-card ${selectedKeywords.has(kw.id) ? 'selected' : ''}" 
+             data-id="${kw.id}" onclick="toggleKeyword('${kw.id}')">
+            ${getIconHTML(kw.id)}
+            <span>${kw.name}</span>
+        </div>
+    `).join('');
+    
+    // Initialize Lucide icons
+    if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+    }
+}
+
+function toggleKeyword(id) {
+    if (selectedKeywords.has(id)) {
+        selectedKeywords.delete(id);
+    } else {
+        const maxSelection = getMaxSelection();
+        if (selectedKeywords.size >= maxSelection) {
+            log(`Max ${maxSelection} keywords allowed for Length ${document.getElementById('panelCount').value}`, 'error');
+            return;
+        }
+        selectedKeywords.add(id);
+    }
+
+    const card = document.querySelector(`[data-id="${id}"]`);
+    if (card) {
+        card.classList.toggle('selected', selectedKeywords.has(id));
+    }
+
+    updateUI();
+}
+
+function getMaxSelection() {
+    return 6;
+}
+
+function updateUI() {
+    const panelInput = document.getElementById('panelCount');
+    if (panelInput) {
+        panelCount = parseInt(panelInput.value) || 2;
+        panelCount = Math.max(MIN_PANELS, Math.min(MAX_PANELS, panelCount));
+        panelInput.value = panelCount;
+    }
+
+    const maxSelection = getMaxSelection();
+    if (selectedKeywords.size > maxSelection) {
+        const excess = selectedKeywords.size - maxSelection;
+        const keysToRemove = Array.from(selectedKeywords).slice(-excess);
+        keysToRemove.forEach(id => {
+            selectedKeywords.delete(id);
+            const card = document.querySelector(`[data-id="${id}"]`);
+            if (card) card.classList.remove('selected');
+        });
+        log(`Reduced to ${maxSelection} keywords for Length ${panelCount}`, 'info');
+    }
+
+    const generateBtn = document.getElementById('generateBtn');
+    if (generateBtn) {
+        generateBtn.disabled = selectedKeywords.size < 1;
+    }
+}
+
+// ===== GENERATION FUNCTIONS =====
+async function generateStoryboard() {
+    const generateBtn = document.getElementById('generateBtn');
+    const summaryContainer = document.getElementById('logSummary');
+
+    if (generateBtn) {
+        generateBtn.disabled = true;
+        generateBtn.classList.add('loading');
+        generateBtn.textContent = '⏳ Generating...';
+    }
+    
+    if (summaryContainer) summaryContainer.innerHTML = '';
+    
+    const referencesGrid = document.getElementById('referencesGrid');
+    if (referencesGrid) referencesGrid.innerHTML = '<div class="empty-state">Generating...</div>';
+
+    const totalStart = performance.now();
+    log('═══ GENERATION STARTED ═══', 'info');
+    log(`Keywords: [${Array.from(selectedKeywords).join(', ')}], Panels: ${panelCount}`);
+
+    try {
+        const keywordsObj = {};
+        selectedKeywords.forEach(id => keywordsObj[id] = 1);
+
+        log('▶ Sending to AI backend...', 'info');
+        const response = await fetch(`${API_BASE}/generate-storyboard`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${userCredential}`
+            },
+            body: JSON.stringify({
+                keywords: keywordsObj,
+                panelCount: panelCount,
+                useGrokAI: true
+            })
+        });
+
+        if (!response.ok) {
+            const text = await response.text();
+            try {
+                const err = JSON.parse(text);
+                throw new Error(err.error || `Server Error ${response.status}`);
+            } catch (e) {
+                if (e.message && e.message !== 'Unexpected token') throw e;
+                throw new Error(`Server Error ${response.status}`);
+            }
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop();
+
+            for (const line of lines) {
+                if (!line.trim()) continue;
+                try {
+                    const msg = JSON.parse(line);
+                    if (msg.type === 'log') {
+                        log(msg.message, msg.level || 'info');
+                    } else if (msg.type === 'progress_update') {
+                        updateLogSummary(msg.tasks);
+                    } else if (msg.type === 'image_result') {
+                        if (msg.view.startsWith('turnaround_')) {
+                            appendReferenceImage(msg.view, msg.image);
+                        }
+                    } else if (msg.type === 'result') {
+                        sessionId = msg.data.sessionId;
+                        displayResults(msg.data);
+                        const totalTime = ((performance.now() - totalStart) / 1000).toFixed(1);
+                        log(`═══ COMPLETE ═══ (${totalTime}s)`, 'success');
+                    } else if (msg.type === 'error') {
+                        throw new Error(msg.message);
+                    }
+                } catch (e) {
+                    if (e instanceof SyntaxError) {
+                        console.warn('JSON Parse Error on chunk:', line);
+                    } else {
+                        throw e;
+                    }
+                }
+            }
+        }
+
+    } catch (error) {
+        log(`✖ ERROR: ${error.message}`, 'error');
+        showError(error.message);
+    } finally {
+        if (generateBtn) {
+            generateBtn.disabled = false;
+            generateBtn.classList.remove('loading');
+            generateBtn.textContent = '✨ Generate';
+        }
+    }
+}
+
+function updateLogSummary(tasks) {
+    const container = document.getElementById('logSummary');
+    if (!container) return;
+
+    container.style.display = tasks && tasks.length ? 'flex' : 'none';
+    if (!tasks || !tasks.length) return;
+
+    container.innerHTML = tasks.map(t => {
+        let icon = '⏳';
+        let statusClass = 'running';
+        let durationHtml = '';
+
+        if (t.status === 'completed') {
+            icon = '✅';
+            statusClass = 'completed';
+            if (t.duration) {
+                durationHtml = `<span class="duration-tag">${t.duration}</span>`;
+            }
+        }
+        if (t.status === 'failed') {
+            icon = '❌';
+            statusClass = 'failed';
+        }
+
+        return `
+            <div class="status-badge ${statusClass}">
+                <span>${icon} ${t.name}</span>
+                ${durationHtml}
+                <span class="model-tag">${t.model}</span>
+            </div>
+        `;
+    }).join('');
+}
+
+function displayResults(data) {
+    currentImageB64 = data.storyboardImage;
+    currentStoryText = data.storyText || '';
+
+    const storyTextEl = document.getElementById('storyText');
+    const storyToggleBtn = document.getElementById('storyToggleBtn');
+    const controlledPromptSection = document.getElementById('controlledPromptSection');
+    const controlledPromptText = document.getElementById('controlledPromptText');
+
+    if (currentStoryText && storyTextEl) {
+        storyTextEl.textContent = currentStoryText;
+        if (storyToggleBtn) {
+            storyToggleBtn.style.display = 'flex';
+            storyToggleBtn.innerHTML = '📖 Story & prompts ready - click to view';
+        }
+    }
+
+    if (data.controlledPrompt && controlledPromptSection && controlledPromptText) {
+        controlledPromptText.textContent = data.controlledPrompt;
+        controlledPromptSection.style.display = 'block';
+    }
+
+    const storyPromptSection = document.getElementById('storyPromptSection');
+    const storyPromptText = document.getElementById('storyPromptText');
+    if (data.storyPrompt && storyPromptSection && storyPromptText) {
+        storyPromptText.textContent = data.storyPrompt;
+        storyPromptSection.style.display = 'block';
+    }
+
+    const placeholder = document.getElementById('placeholder');
+    const dualStoryboard = document.getElementById('dualStoryboard');
+    const controlledImg = document.getElementById('storyboardControlled');
+    const storyImg = document.getElementById('storyboardStory');
+
+    if (placeholder) placeholder.style.display = 'none';
+    if (dualStoryboard) dualStoryboard.style.display = 'flex';
+
+    if (data.storyboardControlled) {
+        currentControlledB64 = data.storyboardControlled;
+        if (controlledImg) {
+            controlledImg.src = `data:image/png;base64,${data.storyboardControlled}`;
+        }
+        addToHistory(data.storyboardControlled);
+    }
+
+    if (data.storyboardStory) {
+        currentStoryB64 = data.storyboardStory;
+        if (storyImg) {
+            storyImg.src = `data:image/png;base64,${data.storyboardStory}`;
+        }
+        addToHistory(data.storyboardStory);
+    }
+
+    if (data.storyboardImage && !data.storyboardControlled) {
+        currentControlledB64 = data.storyboardImage;
+        if (controlledImg) {
+            controlledImg.src = `data:image/png;base64,${data.storyboardImage}`;
+        }
+        addToHistory(data.storyboardImage);
+    }
+
+    if (data.referenceImages) {
+        referenceImages = data.referenceImages;
+        displayReferenceImages(data.referenceImages);
+        log(`Reference images: ${Object.keys(data.referenceImages).join(', ')}`, 'info');
+    }
+}
+
+async function regenerateStoryboard(mode = 'both') {
+    if (!sessionId) {
+        log('No session found. Generate first!', 'error');
+        return;
+    }
+
+    log(`Regenerating ${mode}...`, 'info');
+
+    try {
+        const response = await fetch(`${API_BASE}/generate-again`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${userCredential}`
+            },
+            body: JSON.stringify({ sessionId, mode })
+        });
+
+        const data = await response.json();
+
+        if (data.error) {
+            log(`Regenerate error: ${data.error}`, 'error');
+            return;
+        }
+
+        if (data.storyboardControlled) {
+            currentControlledB64 = data.storyboardControlled;
+            document.getElementById('storyboardControlled').src = `data:image/png;base64,${data.storyboardControlled}`;
+            addToHistory(data.storyboardControlled);
+        }
+        if (data.storyboardStory) {
+            currentStoryB64 = data.storyboardStory;
+            document.getElementById('storyboardStory').src = `data:image/png;base64,${data.storyboardStory}`;
+            addToHistory(data.storyboardStory);
+        }
+
+        log(`Regenerated ${mode} successfully!`, 'success');
+    } catch (e) {
+        log(`Regenerate failed: ${e.message}`, 'error');
+    }
+}
+
+// ===== REFERENCE IMAGES =====
+function appendReferenceImage(view, imgB64) {
+    const grid = document.getElementById('referencesGrid');
+    if (!grid) return;
+    
+    const emptyState = grid.querySelector('.empty-state');
+    if (emptyState) emptyState.remove();
+
+    const div = document.createElement('div');
+    div.className = 'reference-thumb';
+    div.onclick = () => openLightboxWithImage(imgB64);
+    div.title = view.replace('_', ' ');
+    div.innerHTML = `<img src="data:image/png;base64,${imgB64}" alt="${view}">`;
+    div.style.animation = 'fadeIn 0.5s ease-out';
+
+    grid.appendChild(div);
+}
+
+function displayReferenceImages(refImages) {
+    const grid = document.getElementById('referencesGrid');
+    if (!grid) return;
+    
+    const entries = Object.entries(refImages);
+
+    if (entries.length === 0) {
+        grid.innerHTML = '<div class="empty-state">No references generated</div>';
+        return;
+    }
+
+    window.refImagesData = refImages;
+
+    grid.innerHTML = entries.map(([view, imgB64]) => `
+        <div class="reference-thumb" onclick="openRefImage('${view}')" title="${view.replace('_', ' ')}">
+            <img src="data:image/png;base64,${imgB64}" alt="${view}">
+        </div>
+    `).join('');
+}
+
+function openRefImage(view) {
+    if (window.refImagesData && window.refImagesData[view]) {
+        openLightboxWithImage(window.refImagesData[view]);
+    }
+}
+
+// ===== HISTORY =====
+function addToHistory(imageB64) {
+    historyImages.unshift(imageB64);
+    if (historyImages.length > 6) historyImages.pop();
+
+    const grid = document.getElementById('historyGrid');
+    if (!grid) return;
+    
+    grid.innerHTML = historyImages.map((img, i) => `
+        <div class="history-thumb" onclick="loadFromHistory(${i})">
+            <img src="data:image/png;base64,${img}" alt="History ${i + 1}">
+        </div>
+    `).join('');
+}
+
+function loadFromHistory(index) {
+    const img = historyImages[index];
+    if (img) {
+        openLightboxWithImage(img);
+    }
+}
+
+// ===== STORY PANEL =====
+function toggleStoryPanel() {
+    const panel = document.getElementById('storyPanel');
+    const btn = document.getElementById('storyToggleBtn');
+    if (panel) {
+        panel.classList.toggle('collapsed');
+        if (btn) {
+            btn.innerHTML = panel.classList.contains('collapsed') 
+                ? '📖 Click to view story & prompts...'
+                : '📖 Hide story & prompts';
+        }
+    }
+}
+
+function copyStoryText() {
+    if (currentStoryText) {
+        navigator.clipboard.writeText(currentStoryText);
+        log('Story text copied!', 'success');
+    }
+}
+
+// ===== LIGHTBOX =====
+function openLightbox(type = 'controlled') {
+    const imgB64 = type === 'story' ? currentStoryB64 : currentControlledB64;
+    if (imgB64) {
+        document.getElementById('lightboxImage').src = `data:image/png;base64,${imgB64}`;
+        document.getElementById('lightbox').classList.add('show');
+        document.getElementById('lightbox').dataset.type = type;
+    }
+}
+
+function openLightboxWithImage(imgB64) {
+    if (imgB64) {
+        const src = imgB64.startsWith('data:') ? imgB64 : `data:image/png;base64,${imgB64}`;
+        const rawB64 = imgB64.startsWith('data:') ? imgB64.split(',')[1] : imgB64;
+        document.getElementById('lightboxImage').src = src;
+        document.getElementById('lightbox').classList.add('show');
+        document.getElementById('lightbox').dataset.customImage = rawB64;
+    }
+}
+
+function closeLightbox() {
+    document.getElementById('lightbox').classList.remove('show');
+}
+
+function downloadImage() {
+    const lightbox = document.getElementById('lightbox');
+    let imgB64 = lightbox.dataset.customImage;
+    if (!imgB64) {
+        const type = lightbox.dataset.type || 'controlled';
+        imgB64 = type === 'story' ? currentStoryB64 : currentControlledB64;
+    }
+    if (imgB64) {
+        const link = document.createElement('a');
+        link.href = `data:image/png;base64,${imgB64}`;
+        link.download = `lunar-storyboard-${Date.now()}.png`;
+        link.click();
+        log('Image downloaded!', 'success');
+    }
+    delete lightbox.dataset.customImage;
+}
+
+// ===== ERROR HANDLING =====
+function showError(message) {
+    document.getElementById('errorMessage').textContent = message;
+    document.getElementById('errorOverlay').classList.add('show');
+    document.getElementById('errorModal').classList.add('show');
+}
+
+function hideError() {
+    document.getElementById('errorOverlay').classList.remove('show');
+    document.getElementById('errorModal').classList.remove('show');
+}
