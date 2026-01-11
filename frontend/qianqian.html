@@ -326,8 +326,9 @@
     </div>
 
     <script>
-        // Use local backend for development
-        const API_BASE = 'http://localhost:8080';
+        // Production backend
+        const API_BASE = 'https://lunar-storyboard-backend-564440783008.asia-southeast1.run.app';
+        const ADMIN_SECRET = 'qianqian2026';  // Simple secret for admin access
         
         let selectedUserId = null;
         let users = [];
@@ -337,7 +338,9 @@
             userList.innerHTML = '<div class="empty-state">Loading users...</div>';
             
             try {
-                const response = await fetch(`${API_BASE}/credits/debug/users`);
+                const response = await fetch(`${API_BASE}/credits/debug/users`, {
+                    headers: { 'X-Admin-Secret': ADMIN_SECRET }
+                });
                 if (!response.ok) {
                     throw new Error('Failed to load users');
                 }
@@ -407,7 +410,10 @@
             try {
                 const response = await fetch(`${API_BASE}/credits/debug/add`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'X-Admin-Secret': ADMIN_SECRET
+                    },
                     body: JSON.stringify({ userId: selectedUserId, credits })
                 });
                 
@@ -472,7 +478,10 @@
             try {
                 const response = await fetch(`${API_BASE}/credits/debug/create-user`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'X-Admin-Secret': ADMIN_SECRET
+                    },
                     body: JSON.stringify({ email })
                 });
                 

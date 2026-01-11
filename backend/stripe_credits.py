@@ -257,8 +257,11 @@ def get_credit_status():
     Returns user's current credit balance and free reset time.
     """
     try:
+        print(f"📊 Getting credit status for user: {g.user['id']}, email: {g.user['email']}")
         user = get_or_create_user(g.user['id'], g.user['email'])
+        print(f"📊 User data: {user}")
         free_status = check_free_credits_reset(g.user['id'])
+        print(f"📊 Free status: {free_status}")
         
         # Recalculate total available
         total_credits = user['credits']['paid'] + free_status['free_remaining']
@@ -275,6 +278,10 @@ def get_credit_status():
             'total_generations': user['total_generations']
         })
     except Exception as e:
+        import traceback
+        error_trace = traceback.format_exc()
+        print(f"❌ Credit status error: {str(e)}")
+        print(f"❌ Full traceback: {error_trace}")
         return jsonify({'error': f'Failed to get credit status: {str(e)}'}), 500
 
 
@@ -526,12 +533,21 @@ def stripe_webhook():
     return jsonify({'received': True})
 
 
-# ============ ADMIN/DEBUG ENDPOINTS (Remove in production) ============
+# ============ ADMIN/DEBUG ENDPOINTS ============
+# Protected by simple secret key for admin access
+
+ADMIN_SECRET = 'qianqian2026'  # Simple secret for admin panel
+
+def check_admin_secret():
+    """Check if request has valid admin secret"""
+    secret = request.headers.get('X-Admin-Secret')
+    return secret == ADMIN_SECRET
+
 
 @credits_bp.route('/credits/debug/user/<user_id>', methods=['GET'])
 def debug_get_user(user_id):
-    """Debug endpoint to view user data (REMOVE IN PRODUCTION)"""
-    if os.environ.get('FLASK_ENV') != 'development':
+    """Debug endpoint to view user data"""
+    if not check_admin_secret():
         return jsonify({'error': 'Not available'}), 404
     
     user = UserStore.get_user(user_id)
@@ -542,8 +558,8 @@ def debug_get_user(user_id):
 
 @credits_bp.route('/credits/debug/add', methods=['POST'])
 def debug_add_credits():
-    """Debug endpoint to add credits (REMOVE IN PRODUCTION)"""
-    if os.environ.get('FLASK_ENV') != 'development':
+    """Debug endpoint to add credits"""
+    if not check_admin_secret():
         return jsonify({'error': 'Not available'}), 404
     
     data = request.get_json() or {}
@@ -563,8 +579,8 @@ def debug_add_credits():
 
 @credits_bp.route('/credits/debug/users', methods=['GET'])
 def debug_list_users():
-    """Debug endpoint to list all users (REMOVE IN PRODUCTION)"""
-    if os.environ.get('FLASK_ENV') != 'development':
+    """Debug endpoint to list all users"""
+    if not check_admin_secret():
         return jsonify({'error': 'Not available'}), 404
     
     users = UserStore.get_all_users()
@@ -573,8 +589,8 @@ def debug_list_users():
 
 @credits_bp.route('/credits/debug/create-user', methods=['POST'])
 def debug_create_user():
-    """Debug endpoint to create a test user (REMOVE IN PRODUCTION)"""
-    if os.environ.get('FLASK_ENV') != 'development':
+    """Debug endpoint to create a test user"""
+    if not check_admin_secret():
         return jsonify({'error': 'Not available'}), 404
     
     data = request.get_json() or {}
@@ -605,18 +621,26 @@ class FirestoreUserStore:
     """
     
     _db = None
+    _initialized = False
     
     @classmethod
     def _get_db(cls):
         if cls._db is None:
-            import firebase_admin
-            from firebase_admin import firestore
-            
-            # Initialize Firebase (uses default credentials in Cloud Run)
-            if not firebase_admin._apps:
-                firebase_admin.initialize_app()
-            
-            cls._db = firestore.client()
+            try:
+                import firebase_admin
+                from firebase_admin import firestore, credentials
+                
+                # Initialize Firebase (uses default credentials in Cloud Run)
+                if not firebase_admin._apps:
+                    # Use application default credentials
+                    firebase_admin.initialize_app()
+                    print("✅ Firebase Admin initialized successfully")
+                
+                cls._db = firestore.client()
+                print("✅ Firestore client created successfully")
+            except Exception as e:
+                print(f"❌ Firestore initialization error: {e}")
+                raise
         return cls._db
     
     @classmethod
@@ -763,11 +787,14 @@ class FirestoreUserStore:
 
 def _is_cloud_run():
     """Check if running on Cloud Run"""
-    return os.environ.get('K_SERVICE') is not None or os.environ.get('FLASK_ENV') == 'production'
+    k_service = os.environ.get('K_SERVICE')
+    flask_env = os.environ.get('FLASK_ENV')
+    print(f"🔍 Environment check: K_SERVICE={k_service}, FLASK_ENV={flask_env}")
+    return k_service is not None or flask_env == 'production'
 
 if _is_cloud_run():
     print("🔥 Using Firestore for persistent storage")
     UserStore = FirestoreUserStore
 else:
     print("💾 Using in-memory storage (development mode)")
-    # UserStore is already defined as the in-memory InMemoryUserStore class above
+    # UserStore already set to InMemoryUserStore above
