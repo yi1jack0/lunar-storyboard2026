@@ -1,0 +1,120 @@
+/* ===== MOBILE RESPONSIVE ===== */
+@media (max-width: 768px) {
+    .app-layout {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr auto;
+        padding: 0.5rem;
+        gap: 0.5rem;
+    }
+
+    .left-sidebar {
+        order: 1;
+        max-height: none;
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: center;
+        padding: 0.5rem;
+    }
+
+    .main-content {
+        order: 2;
+    }
+
+    .right-sidebar {
+        order: 3;
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+
+    /* Smaller header on mobile */
+    .sidebar-header {
+        width: 100%;
+    }
+
+    .sidebar-header .fu-icon {
+        width: 36px;
+        height: 36px;
+        font-size: 1.2rem;
+    }
+
+    .sidebar-header h1 {
+        font-size: 0.9rem;
+    }
+
+    /* Horizontal keyword list on mobile */
+    .keywords-list {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+    }
+
+    .keyword-card {
+        padding: 0.4rem 0.6rem;
+        border-radius: 20px;
+    }
+
+    .keyword-card img {
+        width: 24px;
+        height: 24px;
+    }
+
+    .keyword-card span {
+        font-size: 0.7rem;
+    }
+
+    /* Smaller controls on mobile */
+    .length-control {
+        padding: 0.5rem;
+    }
+
+    .length-control label {
+        font-size: 0.8rem;
+    }
+
+    .length-control input {
+        width: 45px;
+        font-size: 0.9rem;
+    }
+
+    .generate-btn {
+        padding: 0.6rem;
+        font-size: 0.85rem;
+    }
+
+    /* Compact log on mobile */
+    .log-console {
+        font-size: 0.65rem;
+    }
+
+    .log-header {
+        padding: 0.3rem 0.5rem;
+        font-size: 0.7rem;
+    }
+
+    .log-content {
+        max-height: 100px;
+    }
+
+    .log-entry {
+        font-size: 0.6rem;
+    }
+
+    /* Right sidebar sections horizontal */
+    .sidebar-section {
+        flex: 1;
+        min-width: 150px;
+    }
+
+    .sidebar-section h3 {
+        font-size: 0.75rem;
+    }
+
+    /* Dual storyboard vertical on mobile */
+    .dual-storyboard {
+        flex-direction: column;
+    }
+
+    .storyboard-panel .storyboard-image {
+        max-height: 35vh;
+    }
+}

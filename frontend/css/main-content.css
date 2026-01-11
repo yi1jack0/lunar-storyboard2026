@@ -1,0 +1,191 @@
+/* ===== MAIN CONTENT ===== */
+.main-content {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-cream);
+    border: 4px solid var(--accent);
+    border-radius: 24px;
+    overflow: hidden;
+}
+
+.center-title-bar {
+    background: rgba(210, 105, 30, 0.1);
+    padding: 0.75rem 1rem;
+    border-bottom: 2px solid rgba(255, 215, 0, 0.3);
+}
+
+.center-title-bar h2 {
+    text-align: center;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--primary);
+    letter-spacing: 0.5px;
+    margin: 0;
+}
+
+/* Story Text Panel */
+.story-panel {
+    background: var(--bg-card);
+    border-radius: 12px;
+    padding: 1rem;
+    cursor: pointer;
+    transition: all 0.3s;
+    border: 1px solid var(--border-light);
+}
+
+.story-panel.collapsed .story-full {
+    display: none;
+}
+
+.story-panel.collapsed .story-preview {
+    display: block;
+}
+
+.story-panel:not(.collapsed) .story-preview {
+    display: none;
+}
+
+.story-preview {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.story-preview::after {
+    content: ' ▾';
+    color: var(--gold);
+}
+
+.story-full {
+    display: block;
+}
+
+.story-full h3 {
+    font-size: 1rem;
+    margin-bottom: 0.5rem;
+    color: var(--text-dark);
+}
+
+.story-textarea {
+    width: 100%;
+    min-height: 100px;
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    padding: 0.75rem;
+    font-family: inherit;
+    font-size: 0.9rem;
+    resize: vertical;
+}
+
+.story-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.story-actions button {
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    background: white;
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+.story-actions button:hover {
+    background: var(--bg-selected);
+}
+
+/* Storyboard Display */
+.storyboard-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-card);
+    border-radius: 16px;
+    border: 3px solid var(--gold);
+    padding: 1rem;
+    min-height: 400px;
+}
+
+/* Dual Storyboard Layout */
+.dual-storyboard {
+    display: flex;
+    gap: 1rem;
+    width: 100%;
+    height: 100%;
+}
+
+.storyboard-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: var(--bg-main);
+    border-radius: 12px;
+    padding: 0.5rem;
+    position: relative;
+}
+
+.storyboard-panel .panel-label {
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: var(--primary);
+    margin-bottom: 0.5rem;
+}
+
+.storyboard-panel .storyboard-image {
+    max-height: 45vh;
+    width: auto;
+    max-width: 100%;
+}
+
+.storyboard-panel .regenerate-btn {
+    margin-top: 0.5rem;
+    padding: 0.4rem 1rem;
+    font-size: 0.8rem;
+}
+
+.storyboard-placeholder {
+    text-align: center;
+    color: var(--primary);
+}
+
+.storyboard-placeholder .placeholder-icon {
+    width: 80px;
+    height: 80px;
+    color: var(--button);
+    margin-bottom: 1rem;
+}
+
+.storyboard-placeholder p {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.storyboard-image {
+    max-width: 100%;
+    max-height: 60vh;
+    border-radius: 12px;
+    cursor: pointer;
+}
+
+.regenerate-btn {
+    margin-top: 1rem;
+    padding: 0.6rem 1.5rem;
+    background: var(--bg-selected);
+    border: 2px solid var(--gold);
+    border-radius: 20px;
+    font-weight: 600;
+    cursor: pointer;
+    display: none;
+}
+
+.regenerate-btn.show {
+    display: inline-block;
+}

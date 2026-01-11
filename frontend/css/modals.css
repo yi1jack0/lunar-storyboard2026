@@ -1,0 +1,413 @@
+/* ===== LIGHTBOX ===== */
+.lightbox {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.9);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+}
+
+.lightbox.show {
+    display: flex;
+}
+
+.lightbox-close {
+    position: absolute;
+    top: 20px;
+    right: 30px;
+    color: white;
+    font-size: 2rem;
+    cursor: pointer;
+}
+
+.lightbox-content {
+    max-width: 90%;
+    max-height: 90%;
+    border-radius: 12px;
+}
+
+.lightbox-controls {
+    position: absolute;
+    bottom: 30px;
+    display: flex;
+    gap: 1rem;
+}
+
+/* Login Overlay */
+.login-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg-peach);
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.5s;
+}
+
+.login-overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.login-card {
+    background: white;
+    padding: 3rem;
+    border-radius: 20px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+    text-align: center;
+    border: 4px solid var(--accent);
+}
+
+.login-title {
+    color: var(--primary);
+    font-size: 2rem;
+    font-weight: 800;
+    margin-bottom: 1rem;
+}
+
+.login-subtitle {
+    color: var(--text-muted);
+    margin-bottom: 2rem;
+    font-size: 1.1rem;
+}
+
+.lightbox-btn {
+    padding: 0.75rem 1.5rem;
+    background: var(--red-primary);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* Error Modal */
+.error-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.3);
+    z-index: 999;
+}
+
+.error-overlay.show {
+    display: block;
+}
+
+.error-modal {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: white;
+    padding: 2rem;
+    border-radius: 16px;
+    text-align: center;
+    z-index: 1000;
+    max-width: 90%;
+}
+
+.error-modal.show {
+    display: block;
+}
+
+.error-btn {
+    margin-top: 1rem;
+    padding: 0.5rem 1.5rem;
+    background: var(--red-primary);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+/* ===== CREDIT SYSTEM UI ===== */
+.credit-display {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    background: rgba(255, 255, 255, 0.15);
+    padding: 0.5rem 1rem;
+    border-radius: 25px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.credit-display:hover {
+    background: rgba(255, 255, 255, 0.25);
+}
+
+.credit-icon {
+    font-size: 1.2rem;
+}
+
+.credit-count {
+    font-weight: 700;
+    font-size: 1rem;
+}
+
+.credit-label {
+    font-size: 0.8rem;
+    opacity: 0.9;
+}
+
+.credit-badge {
+    background: var(--accent);
+    color: var(--text-dark);
+    padding: 0.2rem 0.5rem;
+    border-radius: 10px;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+.credit-badge.free {
+    background: #4CAF50;
+    color: white;
+}
+
+.credit-badge.low {
+    background: #FF9800;
+    color: white;
+}
+
+.credit-badge.empty {
+    background: #F44336;
+    color: white;
+}
+
+/* Credit Modal */
+.credit-modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    z-index: 3000;
+    align-items: center;
+    justify-content: center;
+}
+
+.credit-modal-overlay.show {
+    display: flex;
+}
+
+.credit-modal {
+    background: white;
+    border-radius: 20px;
+    padding: 2rem;
+    max-width: 500px;
+    width: 90%;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    border: 3px solid var(--accent);
+}
+
+.credit-modal-header {
+    text-align: center;
+    margin-bottom: 1.5rem;
+}
+
+.credit-modal-header h2 {
+    color: var(--primary);
+    font-size: 1.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.credit-modal-header p {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.credit-balance {
+    background: linear-gradient(135deg, var(--bg-cream), #fff);
+    border-radius: 15px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+    text-align: center;
+    border: 2px solid var(--border-gold);
+}
+
+.balance-amount {
+    font-size: 3rem;
+    font-weight: 800;
+    color: var(--primary);
+}
+
+.balance-breakdown {
+    display: flex;
+    justify-content: center;
+    gap: 1.5rem;
+    margin-top: 0.75rem;
+    font-size: 0.85rem;
+}
+
+.balance-item {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.balance-item.free {
+    color: #4CAF50;
+}
+
+.balance-item.paid {
+    color: var(--primary);
+}
+
+.free-reset-info {
+    margin-top: 1rem;
+    padding: 0.75rem;
+    background: rgba(76, 175, 80, 0.1);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    color: #2e7d32;
+}
+
+/* Credit Packs */
+.credit-packs {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.credit-pack {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.25rem;
+    background: var(--bg-card);
+    border: 2px solid #e0e0e0;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.credit-pack:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+}
+
+.credit-pack.popular {
+    border-color: var(--accent);
+    background: linear-gradient(135deg, #fff9e6, #fff);
+}
+
+.pack-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.pack-credits {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--text-dark);
+}
+
+.pack-price-per {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.pack-badge {
+    font-size: 0.65rem;
+    background: var(--accent);
+    color: var(--text-dark);
+    padding: 0.2rem 0.5rem;
+    border-radius: 8px;
+    font-weight: 700;
+    margin-left: 0.5rem;
+}
+
+.pack-price {
+    font-size: 1.3rem;
+    font-weight: 800;
+    color: var(--button);
+}
+
+.credit-modal-close {
+    display: block;
+    width: 100%;
+    padding: 0.75rem;
+    margin-top: 1.5rem;
+    background: transparent;
+    border: 2px solid var(--text-muted);
+    border-radius: 10px;
+    color: var(--text-muted);
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.credit-modal-close:hover {
+    background: var(--bg-cream);
+}
+
+/* Insufficient Credits Warning */
+.insufficient-credits-warning {
+    display: none;
+    background: #fff3e0;
+    border: 2px solid #FF9800;
+    border-radius: 12px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+    text-align: center;
+}
+
+.insufficient-credits-warning.show {
+    display: block;
+}
+
+.insufficient-credits-warning p {
+    color: #e65100;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+}
+
+.insufficient-credits-warning button {
+    background: var(--button);
+    color: white;
+    border: none;
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* Mobile responsive credits */
+@media (max-width: 768px) {
+    .credit-display {
+        padding: 0.4rem 0.75rem;
+    }
+
+    .credit-count {
+        font-size: 0.9rem;
+    }
+
+    .credit-label {
+        display: none;
+    }
+
+    .credit-modal {
+        padding: 1.5rem;
+        margin: 1rem;
+    }
+
+    .balance-amount {
+        font-size: 2.5rem;
+    }
+
+    .credit-pack {
+        padding: 0.75rem 1rem;
+    }
+}

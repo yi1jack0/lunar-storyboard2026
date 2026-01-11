@@ -1,0 +1,16 @@
+:root {
+    /* Mockup Color Palette */
+    --bg-peach: #FFDAB9;
+    --bg-cream: #FFF8DC;
+    --bg-card: #FFFFFF;
+    --bg-selected: #FFD700;
+    --text-primary: #D2691E;
+    --text-dark: #5D4037;
+    --text-muted: #8B4513;
+    --primary: #D2691E;
+    --accent: #FFD700;
+    --button: #FF7F50;
+    --button-hover: #FF6B35;
+    --border-gold: #FFD700;
+    --shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+}

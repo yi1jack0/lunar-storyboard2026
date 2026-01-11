@@ -29,11 +29,11 @@ Write-Host "  ✅ Firebase CLI v$firebaseVersion" -ForegroundColor Green
 Write-Host ""
 Write-Host "[2/5] Checking frontend configuration..." -ForegroundColor Yellow
 
-$htmlPath = "$PSScriptRoot\frontend\storyboard-generator.html"
-$htmlContent = Get-Content -Path $htmlPath -Raw
+$configPath = "$PSScriptRoot\frontend\js\config.js"
+$configContent = Get-Content -Path $configPath -Raw
 
 # Extract current API_BASE
-if ($htmlContent -match "const API_BASE = '([^']+)'") {
+if ($configContent -match "const API_BASE = '([^']+)'") {
     $currentApiBase = $matches[1]
     Write-Host "  Current API_BASE: $currentApiBase" -ForegroundColor Cyan
 
@@ -46,7 +46,7 @@ if ($htmlContent -match "const API_BASE = '([^']+)'") {
         if ($continue -ne "y" -and $continue -ne "Y") {
             Write-Host ""
             Write-Host "  Edit the API_BASE in:" -ForegroundColor White
-            Write-Host "  $htmlPath" -ForegroundColor Gray
+            Write-Host "  $configPath" -ForegroundColor Gray
             Write-Host ""
             Write-Host "  Find this line:" -ForegroundColor White
             Write-Host "  const API_BASE = 'https://your-backend-url.run.app'" -ForegroundColor Gray
@@ -56,7 +56,7 @@ if ($htmlContent -match "const API_BASE = '([^']+)'") {
         Write-Host "  ✅ API_BASE looks good (not localhost)" -ForegroundColor Green
     }
 } else {
-    Write-Host "  ⚠️  Could not find API_BASE in HTML" -ForegroundColor Yellow
+    Write-Host "  ⚠️  Could not find API_BASE in config.js" -ForegroundColor Yellow
 }
 
 # ============================================
@@ -75,10 +75,12 @@ if ([string]::IsNullOrEmpty($googleClientId)) {
 
 Write-Host "  ✅ GOOGLE_CLIENT_ID found" -ForegroundColor Green
 
-# Replace placeholder in HTML
+# Replace placeholder in index.html
+$htmlPath = "$PSScriptRoot\frontend\index.html"
+$htmlContent = Get-Content -Path $htmlPath -Raw
 $htmlContent = $htmlContent -replace '__GOOGLE_CLIENT_ID__', $googleClientId
 Set-Content -Path $htmlPath -Value $htmlContent
-Write-Host "  ✅ Google Client ID configured in HTML" -ForegroundColor Green
+Write-Host "  ✅ Google Client ID configured in index.html" -ForegroundColor Green
 
 # ============================================
 # STEP 4: CHECK FIREBASE PROJECT

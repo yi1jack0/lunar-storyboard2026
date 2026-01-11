@@ -1,0 +1,45 @@
+<!-- Lightbox -->
+<div id="lightbox" class="lightbox">
+    <span class="lightbox-close" onclick="closeLightbox()">&times;</span>
+    <img id="lightboxImage" class="lightbox-content" src="" alt="Preview">
+    <div class="lightbox-controls">
+        <button class="lightbox-btn" onclick="downloadImage()">⬇ Download</button>
+        <button class="lightbox-btn" onclick="closeLightbox()">Close</button>
+    </div>
+</div>
+
+<!-- Error Modal -->
+<div class="error-overlay" id="errorOverlay" onclick="hideError()"></div>
+<div class="error-modal" id="errorModal">
+    <div class="error-icon">⚠️</div>
+    <p id="errorMessage">Something went wrong</p>
+    <button class="error-btn" onclick="hideError()">Close</button>
+</div>
+
+<!-- Credit Modal -->
+<div class="credit-modal-overlay" id="creditModalOverlay" onclick="hideCreditModal(event)">
+    <div class="credit-modal" onclick="event.stopPropagation()">
+        <div class="credit-modal-header">
+            <h2>💎 Your Credits</h2>
+            <p>Each storyboard generation uses 1 credit</p>
+        </div>
+
+        <div class="credit-balance">
+            <div class="balance-amount" id="modalCreditCount">0</div>
+            <div class="balance-breakdown">
+                <span class="balance-item free">🎁 <span id="freeCredits">0</span> free</span>
+                <span class="balance-item paid">💳 <span id="paidCredits">0</span> paid</span>
+            </div>
+            <div class="free-reset-info" id="freeResetInfo" style="display:none">
+                ⏰ Free credits reset: <span id="freeResetTime">--</span>
+            </div>
+        </div>
+
+        <h3 style="margin-bottom: 1rem; color: var(--primary);">Buy Credit Packs</h3>
+        <div class="credit-packs" id="creditPacks">
+            <!-- Packs loaded dynamically -->
+        </div>
+
+        <button class="credit-modal-close" onclick="hideCreditModal()">Close</button>
+    </div>
+</div>

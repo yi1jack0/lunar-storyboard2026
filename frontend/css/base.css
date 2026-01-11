@@ -1,0 +1,26 @@
+/* Base font size - normal */
+html {
+    font-size: 100%;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background: var(--bg-peach);
+    color: var(--text-dark);
+    min-height: 100vh;
+}
+
+/* ===== 3-COLUMN GRID LAYOUT ===== */
+.app-layout {
+    display: grid;
+    grid-template-columns: 300px 1fr 330px;
+    min-height: 100vh;
+    gap: 1rem;
+    padding: 1rem;
+}

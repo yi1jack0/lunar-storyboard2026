@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lunar New Year Storyboard Generator</title>
+
+    <!-- External Dependencies -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <!-- Modular CSS Files -->
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/responsive.css">
+    <link rel="stylesheet" href="css/header.css">
+    <link rel="stylesheet" href="css/sidebar.css">
+    <link rel="stylesheet" href="css/main-content.css">
+    <link rel="stylesheet" href="css/modals.css">
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/x-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
+</head>
+<body>
+    <!-- Header Component -->
+    <div id="header-placeholder"></div>
+
+    <!-- Main Layout Component -->
+    <div id="main-layout-placeholder"></div>
+
+    <!-- Modals Component -->
+    <div id="modals-placeholder"></div>
+
+    <!-- Login Overlay Component -->
+    <div id="login-overlay-placeholder"></div>
+
+    <!-- Modular JavaScript Files -->
+    <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/ui.js"></script>
+
+    <!-- Component Loader -->
+    <script>
+        // Load HTML components dynamically
+        async function loadComponent(placeholderId, componentPath) {
+            try {
+                const response = await fetch(componentPath);
+                const html = await response.text();
+                document.getElementById(placeholderId).innerHTML = html;
+            } catch (error) {
+                console.error(`Failed to load component ${componentPath}:`, error);
+            }
+        }
+
+        // Load all components
+        async function loadAllComponents() {
+            await Promise.all([
+                loadComponent('header-placeholder', 'components/header.html'),
+                loadComponent('main-layout-placeholder', 'components/main-layout.html'),
+                loadComponent('modals-placeholder', 'components/modals.html'),
+                loadComponent('login-overlay-placeholder', 'components/login-overlay.html')
+            ]);
+
+            // Initialize the application after components are loaded
+            initializeApp();
+        }
+
+        // Initialize app when DOM and components are ready
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', loadAllComponents);
+        } else {
+            loadAllComponents();
+        }
+    </script>
+</body>
+</html>

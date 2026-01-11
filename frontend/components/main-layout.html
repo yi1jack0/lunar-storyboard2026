@@ -1,0 +1,132 @@
+<!-- Main Layout Container -->
+<div class="app-container">
+    <!-- Left Sidebar -->
+    <aside class="sidebar left-sidebar">
+        <div class="sidebar-content">
+            <div class="sidebar-section">
+                <h3>📖 Story Templates</h3>
+                <div class="template-list" id="templateList">
+                    <!-- Templates loaded dynamically -->
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <h3>🎨 Style Options</h3>
+                <div class="style-options">
+                    <div class="option-group">
+                        <label class="option-label">Art Style</label>
+                        <select id="artStyle" class="style-select">
+                            <option value="digital">Digital Art</option>
+                            <option value="watercolor">Watercolor</option>
+                            <option value="anime">Anime</option>
+                            <option value="realistic">Realistic</option>
+                            <option value="cartoon">Cartoon</option>
+                        </select>
+                    </div>
+
+                    <div class="option-group">
+                        <label class="option-label">Color Palette</label>
+                        <select id="colorPalette" class="style-select">
+                            <option value="warm">Warm & Cozy</option>
+                            <option value="cool">Cool & Fresh</option>
+                            <option value="vibrant">Vibrant</option>
+                            <option value="monochrome">Monochrome</option>
+                            <option value="pastel">Pastel</option>
+                        </select>
+                    </div>
+
+                    <div class="option-group">
+                        <label class="option-label">Composition</label>
+                        <select id="composition" class="style-select">
+                            <option value="wide">Wide Shot</option>
+                            <option value="closeup">Close-up</option>
+                            <option value="portrait">Portrait</option>
+                            <option value="landscape">Landscape</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+        <div class="content-wrapper">
+            <!-- Story Input Section -->
+            <section class="story-input-section">
+                <div class="input-header">
+                    <h2>✨ Create Your Lunar New Year Storyboard</h2>
+                    <p>Transform your story into beautiful visual scenes</p>
+                </div>
+
+                <div class="story-input-container">
+                    <textarea
+                        id="storyInput"
+                        class="story-textarea"
+                        placeholder="Enter your story here... (e.g., 'A young dragon celebrates Lunar New Year with fireworks and family gatherings')"
+                        maxlength="2000"
+                    ></textarea>
+                    <div class="input-footer">
+                        <span class="char-count" id="charCount">0/2000</span>
+                        <button class="generate-btn" id="generateBtn" onclick="generateStoryboard()">
+                            🎨 Generate Storyboard
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Storyboard Display -->
+            <section class="storyboard-section" id="storyboardSection" style="display: none;">
+                <div class="storyboard-header">
+                    <h2>🎭 Your Storyboard</h2>
+                    <div class="storyboard-actions">
+                        <button class="action-btn" onclick="downloadStoryboard()">
+                            ⬇ Download All
+                        </button>
+                        <button class="action-btn" onclick="regenerateStoryboard()">
+                            🔄 Regenerate
+                        </button>
+                    </div>
+                </div>
+
+                <div class="storyboard-grid" id="storyboardGrid">
+                    <!-- Storyboard panels loaded dynamically -->
+                </div>
+            </section>
+
+            <!-- Loading State -->
+            <div class="loading-container" id="loadingContainer" style="display: none;">
+                <div class="loading-spinner"></div>
+                <p>🎨 Generating your storyboard...</p>
+                <div class="loading-progress">
+                    <div class="progress-bar" id="progressBar"></div>
+                    <span class="progress-text" id="progressText">Initializing...</span>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Right Sidebar -->
+    <aside class="sidebar right-sidebar">
+        <div class="sidebar-content">
+            <div class="sidebar-section">
+                <h3>💎 Credits</h3>
+                <div class="credit-display">
+                    <div class="credit-count" id="creditCount">0</div>
+                    <button class="credit-btn" onclick="showCreditModal()">Buy More</button>
+                </div>
+                <div class="credit-breakdown">
+                    <span class="credit-item free">🎁 <span id="freeCreditsDisplay">0</span> free</span>
+                    <span class="credit-item paid">💳 <span id="paidCreditsDisplay">0</span> paid</span>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <h3>📋 Generation History</h3>
+                <div class="history-list" id="historyList">
+                    <!-- History items loaded dynamically -->
+                </div>
+            </div>
+        </div>
+    </aside>
+</div>
