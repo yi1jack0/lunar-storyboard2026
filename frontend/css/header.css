@@ -63,3 +63,184 @@
     font-size: 0.7rem;
     opacity: 0.6;
 }
+
+/* ===== USER & CREDIT SECTION ===== */
+.user-credit-section {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+/* User Info */
+.user-info {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.75rem;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+}
+
+.user-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.5);
+}
+
+.user-details {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.user-name {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: white;
+}
+
+.user-email {
+    font-size: 0.7rem;
+    color: rgba(255, 255, 255, 0.7);
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Credit Status Box */
+.credit-status-box {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.25rem;
+    padding: 0.5rem 0.75rem;
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 12px;
+    min-width: 140px;
+}
+
+.credit-main-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.credit-icon {
+    font-size: 1.1rem;
+}
+
+.credit-count {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: white;
+}
+
+.credit-badge {
+    font-size: 0.6rem;
+    font-weight: 700;
+    padding: 0.15rem 0.4rem;
+    border-radius: 8px;
+    text-transform: uppercase;
+}
+
+.credit-badge.free {
+    background: #4CAF50;
+    color: white;
+}
+
+.credit-badge.low {
+    background: #FF9800;
+    color: white;
+}
+
+.credit-badge.empty {
+    background: #f44336;
+    color: white;
+}
+
+.credit-breakdown {
+    display: flex;
+    gap: 0.75rem;
+    font-size: 0.7rem;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.credit-detail {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+}
+
+.credit-detail-icon {
+    font-size: 0.75rem;
+}
+
+.credit-reset-info {
+    font-size: 0.65rem;
+    color: rgba(255, 255, 255, 0.7);
+    display: flex;
+    gap: 0.25rem;
+}
+
+.reset-time {
+    font-weight: 600;
+    color: #FFD700;
+}
+
+.credit-status-box .buy-credits-btn {
+    margin-top: 0.25rem;
+    background: #FFD700;
+    color: #333;
+    border: none;
+    padding: 0.3rem 0.6rem;
+    border-radius: 12px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    width: 100%;
+}
+
+.credit-status-box .buy-credits-btn:hover {
+    background: #FFC107;
+    transform: scale(1.02);
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .user-credit-section {
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .user-info {
+        display: none;
+    }
+
+    .user-email {
+        display: none;
+    }
+
+    .credit-status-box {
+        flex-direction: row;
+        align-items: center;
+        min-width: auto;
+        padding: 0.4rem 0.6rem;
+    }
+
+    .credit-breakdown {
+        display: none;
+    }
+
+    .credit-reset-info {
+        display: none;
+    }
+
+    .credit-status-box .buy-credits-btn {
+        margin-top: 0;
+        margin-left: 0.5rem;
+        width: auto;
+    }
+}

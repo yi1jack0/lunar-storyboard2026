@@ -232,9 +232,8 @@ async function generateStoryboard() {
                     } else if (msg.type === 'progress_update') {
                         updateLogSummary(msg.tasks);
                     } else if (msg.type === 'image_result') {
-                        if (msg.view.startsWith('turnaround_')) {
-                            appendReferenceImage(msg.view, msg.image);
-                        }
+                        // Show all generated images in References panel
+                        appendReferenceImage(msg.view, msg.image);
                     } else if (msg.type === 'result') {
                         sessionId = msg.data.sessionId;
                         
@@ -478,7 +477,11 @@ async function regenerateStoryboard(mode = 'both') {
 // ===== REFERENCE IMAGES =====
 function appendReferenceImage(view, imgB64) {
     const grid = document.getElementById('referencesGrid');
-    if (!grid) return;
+    if (!grid) {
+        console.error('appendReferenceImage: referencesGrid not found!');
+        return;
+    }
+    console.log(`Adding ${view} to references (${imgB64?.length || 0} chars)`);
     
     // Remove placeholder elements
     const emptyState = grid.querySelector('.empty-state');

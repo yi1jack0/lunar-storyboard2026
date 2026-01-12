@@ -32,7 +32,16 @@ async function fetchCreditStatus() {
             };
             updateCreditDisplay();
         } else {
-            console.warn('Credit status endpoint not available');
+            // Log detailed error from backend
+            try {
+                const errorData = await response.json();
+                console.error('Credit status error:', response.status, errorData);
+                if (errorData.hint) {
+                    console.info('Hint:', errorData.hint);
+                }
+            } catch (e) {
+                console.warn('Credit status endpoint returned', response.status);
+            }
         }
     } catch (error) {
         console.error('Failed to fetch credits:', error);

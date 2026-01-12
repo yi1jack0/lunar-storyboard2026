@@ -4,19 +4,40 @@
         <div class="header-fu">福</div>
         <h1 class="header-title">CNY Storyboard</h1>
     </div>
-    
+
     <!-- Story Text Dropdown (center) -->
     <button class="story-dropdown-btn" id="storyDropdownBtn" onclick="toggleStoryPanel()">
         Click to view story text...
         <span class="dropdown-arrow">▼</span>
     </button>
-    
-    <!-- Credit Display -->
-    <div class="credit-display" id="creditDisplay" title="Your credits">
-        <span class="credit-icon">💎</span>
-        <span class="credit-count" id="creditCount">--</span>
-        <span class="credit-label">credits</span>
-        <span class="credit-badge" id="creditBadge" style="display:none">FREE</span>
-        <button class="buy-credits-btn" onclick="showCreditModal()" title="Buy more credits">Buy</button>
+
+    <!-- User Info & Credit Display -->
+    <div class="user-credit-section">
+        <!-- User Info -->
+        <div class="user-info" id="userInfoSection">
+            <img class="user-avatar" id="userAvatar" src="" alt="User" style="display:none">
+            <div class="user-details">
+                <span class="user-name" id="userName">Guest</span>
+                <span class="user-email" id="userEmail"></span>
+            </div>
+        </div>
+
+        <!-- Credit Status -->
+        <div class="credit-status-box" id="creditStatusBox">
+            <div class="credit-main-row">
+                <span class="credit-icon">💎</span>
+                <span class="credit-count" id="creditCount">--</span>
+                <span class="credit-badge" id="creditBadge" style="display:none">FREE</span>
+            </div>
+            <div class="credit-breakdown">
+                <span class="credit-detail"><span class="credit-detail-icon">🎁</span> Free: <span id="freeCredits">0</span></span>
+                <span class="credit-detail"><span class="credit-detail-icon">💰</span> Paid: <span id="paidCredits">0</span></span>
+            </div>
+            <div class="credit-reset-info" id="freeResetInfo" style="display:none">
+                <span class="reset-label">Free reset in:</span>
+                <span class="reset-time" id="freeResetTime">--</span>
+            </div>
+            <button class="buy-credits-btn" onclick="showCreditModal()" title="Buy more credits">+ Buy Credits</button>
+        </div>
     </div>
 </header>

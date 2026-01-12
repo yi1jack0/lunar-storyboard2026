@@ -75,19 +75,40 @@ class UserStore:
         if cls._db is None:
             try:
                 import firebase_admin
-                from firebase_admin import firestore
+                from firebase_admin import firestore, credentials
+
+                # Check for explicit project ID from environment
+                project_id = os.environ.get('GOOGLE_CLOUD_PROJECT') or os.environ.get('GCP_PROJECT')
 
                 # Initialize Firebase (uses default credentials in Cloud Run)
                 if not firebase_admin._apps:
-                    firebase_admin.initialize_app()
-                    print("Firebase Admin initialized successfully")
+                    if project_id:
+                        # Use explicit project ID if available
+                        firebase_admin.initialize_app(options={'projectId': project_id})
+                        print(f"Firebase Admin initialized with project: {project_id}")
+                    else:
+                        # Let it auto-detect (works in Cloud Run with proper setup)
+                        firebase_admin.initialize_app()
+                        print("Firebase Admin initialized (auto-detected project)")
 
                 cls._db = firestore.client()
                 print("Firestore client created successfully")
             except Exception as e:
+                import traceback
                 print(f"Firestore initialization error: {e}")
                 print(f"Error type: {type(e).__name__}")
-                raise RuntimeError(f"Firestore not configured: {e}. Check Firebase Admin SDK setup.")
+                print(f"Full traceback: {traceback.format_exc()}")
+                # Check common issues
+                hints = []
+                error_str = str(e).lower()
+                if 'permission' in error_str or 'denied' in error_str:
+                    hints.append("Service account may lack Firestore permissions")
+                if 'not found' in error_str or 'does not exist' in error_str:
+                    hints.append("Firestore database may not be created in GCP project")
+                if 'credentials' in error_str:
+                    hints.append("Application Default Credentials not configured")
+                hint_msg = ". Hints: " + "; ".join(hints) if hints else ""
+                raise RuntimeError(f"Firestore not configured: {e}{hint_msg}")
         return cls._db
 
     @classmethod
@@ -257,6 +278,19 @@ def get_or_create_user(user_id: str, email: str) -> dict:
     return user
 
 
+def parse_datetime_naive(dt_str: str) -> datetime:
+    """Parse ISO datetime string and return timezone-naive datetime for comparison."""
+    if not dt_str:
+        return None
+    # Handle 'Z' suffix (UTC indicator)
+    dt_str = dt_str.replace('Z', '+00:00')
+    dt = datetime.fromisoformat(dt_str)
+    # Strip timezone info to make it naive (for comparison with utcnow())
+    if dt.tzinfo is not None:
+        dt = dt.replace(tzinfo=None)
+    return dt
+
+
 def check_free_credits_reset(user_id: str) -> dict:
     """Check and reset free credits if 3 days have passed."""
     user = UserStore.get_user(user_id)
@@ -268,8 +302,8 @@ def check_free_credits_reset(user_id: str) -> dict:
     reset_at_str = user['credits'].get('free_reset_at')
 
     if reset_at_str:
-        reset_at = datetime.fromisoformat(reset_at_str)
-        if now >= reset_at:
+        reset_at = parse_datetime_naive(reset_at_str)
+        if reset_at and now >= reset_at:
             # Reset free credits
             new_reset_at = now + timedelta(days=FREE_RESET_DAYS)
             UserStore.update_credits(
@@ -438,6 +472,50 @@ def require_credits(amount=1):
 credits_bp = Blueprint('credits', __name__)
 
 
+@credits_bp.route('/credits/health', methods=['GET'])
+def credits_health():
+    """
+    GET /credits/health
+    Health check for credit system - tests Firestore connectivity.
+    Returns diagnostic info about configuration.
+    """
+    # Collect environment info (don't expose secrets)
+    env_info = {
+        'GOOGLE_CLOUD_PROJECT': os.environ.get('GOOGLE_CLOUD_PROJECT', 'not set'),
+        'GCP_PROJECT': os.environ.get('GCP_PROJECT', 'not set'),
+        'K_SERVICE': os.environ.get('K_SERVICE', 'not set (not on Cloud Run?)'),
+        'STRIPE_SECRET_KEY': 'configured' if STRIPE_SECRET_KEY else 'not set',
+        'STRIPE_WEBHOOK_SECRET': 'configured' if STRIPE_WEBHOOK_SECRET else 'not set',
+    }
+
+    try:
+        # Test Firestore connection
+        db = UserStore._get_db()
+        # Try a simple read to verify connection works
+        db.collection('users').limit(1).get()
+        return jsonify({
+            'status': 'healthy',
+            'firestore': 'connected',
+            'stripe_configured': bool(STRIPE_SECRET_KEY),
+            'environment': env_info
+        })
+    except Exception as e:
+        import traceback
+        return jsonify({
+            'status': 'unhealthy',
+            'error': str(e),
+            'error_type': type(e).__name__,
+            'environment': env_info,
+            'traceback': traceback.format_exc(),
+            'setup_hints': [
+                '1. Ensure Firestore is enabled in GCP Console: https://console.cloud.google.com/firestore',
+                '2. Create a Firestore database in Native mode',
+                '3. Ensure Cloud Run service account has "Cloud Datastore User" role',
+                '4. Set GOOGLE_CLOUD_PROJECT env var if not auto-detected'
+            ]
+        }), 500
+
+
 @credits_bp.route('/credits/status', methods=['GET'])
 @require_credits_auth
 def get_credit_status():
@@ -471,7 +549,11 @@ def get_credit_status():
         error_trace = traceback.format_exc()
         print(f"Credit status error: {str(e)}")
         print(f"Full traceback: {error_trace}")
-        return jsonify({'error': f'Failed to get credit status: {str(e)}'}), 500
+        return jsonify({
+            'error': f'Failed to get credit status: {str(e)}',
+            'error_type': type(e).__name__,
+            'hint': 'Check /credits/health endpoint for Firestore connectivity'
+        }), 500
 
 
 @credits_bp.route('/credits/packs', methods=['GET'])
@@ -584,8 +666,8 @@ def use_credit():
         new_reset_at = reset_at_str
 
         if reset_at_str:
-            reset_at = datetime.fromisoformat(reset_at_str)
-            if now >= reset_at:
+            reset_at = parse_datetime_naive(reset_at_str)
+            if reset_at and now >= reset_at:
                 free_remaining = FREE_CREDITS
                 new_reset_at = (now + timedelta(days=FREE_RESET_DAYS)).isoformat()
 
@@ -658,8 +740,8 @@ def use_partial_credit():
         new_reset_at = reset_at_str
 
         if reset_at_str:
-            reset_at = datetime.fromisoformat(reset_at_str)
-            if now >= reset_at:
+            reset_at = parse_datetime_naive(reset_at_str)
+            if reset_at and now >= reset_at:
                 free_remaining = FREE_CREDITS
                 new_reset_at = (now + timedelta(days=FREE_RESET_DAYS)).isoformat()
 
