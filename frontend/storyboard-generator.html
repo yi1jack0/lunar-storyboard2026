@@ -1547,6 +1547,7 @@
                 </div>
             </div>
 
+            <!-- References section hidden for now
             <div class="sidebar-section">
                 <button class="section-header" onclick="toggleSection('referencesGrid', this)">
                     <span><i data-lucide="image" class="section-icon"></i> References</span>
@@ -1556,6 +1557,7 @@
                     <div class="empty-state">Generated during creation</div>
                 </div>
             </div>
+            -->
 
             <div class="sidebar-section">
                 <button class="section-header" onclick="toggleSection('logContent', this)">
@@ -2094,8 +2096,8 @@
                             } else if (msg.type === 'progress_update') {
                                 updateLogSummary(msg.tasks);
                             } else if (msg.type === 'image_result') {
-                                // Only show turnarounds in references, not final composites
-                                if (msg.view.startsWith('turnaround_')) {
+                                // Show reference images, but not final composites
+                                if (!['story', 'controlled'].includes(msg.view)) {
                                     appendReferenceImage(msg.view, msg.image);
                                 }
                             } else if (msg.type === 'result') {
