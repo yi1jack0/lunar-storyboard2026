@@ -477,11 +477,7 @@ async function regenerateStoryboard(mode = 'both') {
 // ===== REFERENCE IMAGES =====
 function appendReferenceImage(view, imgB64) {
     const grid = document.getElementById('referencesGrid');
-    if (!grid) {
-        console.error('appendReferenceImage: referencesGrid not found!');
-        return;
-    }
-    console.log(`Adding ${view} to references (${imgB64?.length || 0} chars)`);
+    if (!grid) return;
     
     // Remove placeholder elements
     const emptyState = grid.querySelector('.empty-state');

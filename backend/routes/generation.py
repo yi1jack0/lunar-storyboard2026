@@ -520,11 +520,14 @@ def generate_storyboard():
                     yield yield_status()
                     time.sleep(1.0)
                 
-                # Final collection
+                # Final collection - ensure newchar image is yielded
                 if not newchar_img:
                     try:
                         newchar_img = future_newchar.result()
                         task_complete('newchar')
+                        # Yield the image result that was missed in the loop
+                        if newchar_img:
+                            yield json.dumps({'type': 'image_result', 'view': 'newchar', 'image': newchar_img}) + '\n'
                     except Exception as e:
                         yield json.dumps({'type': 'error', 'message': f'Critical: Char Align Failed. ({str(e)})'}) + '\n'
                         return
