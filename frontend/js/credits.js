@@ -14,19 +14,19 @@ async function fetchCreditStatus() {
     if (!userCredential) {
         return;
     }
-    
+
     try {
         const response = await fetch(`${API_BASE}/credits/status`, {
             headers: { 'Authorization': `Bearer ${userCredential}` }
         });
-        
+
         if (response.ok) {
             const data = await response.json();
             userCredits = {
-                paid: data.paid_credits || 0,
-                free_remaining: data.free_credits || 0,
-                total: data.total_credits || 0,
-                free_reset_at: data.free_reset_at || null
+                paid: data.credits?.paid || 0,
+                free_remaining: data.credits?.free || 0,
+                total: data.credits?.total || 0,
+                free_reset_at: data.credits?.free_reset_at || null
             };
             updateCreditDisplay();
         } else {
@@ -250,15 +250,9 @@ async function useCredit() {
             }
             throw new Error(error.error || 'Failed to use credit');
         }
-        
-        const data = await response.json();
-        userCredits = {
-            paid: data.paid_credits || 0,
-            free_remaining: data.free_credits || 0,
-            total: data.remaining_credits || 0,
-            free_reset_at: userCredits.free_reset_at
-        };
-        updateCreditDisplay();
+
+        // Refresh credits from server
+        await fetchCreditStatus();
         return true;
     } catch (error) {
         log(`Credit error: ${error.message}`, 'error');

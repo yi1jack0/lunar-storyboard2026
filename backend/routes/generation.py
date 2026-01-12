@@ -439,10 +439,9 @@ def generate_storyboard():
             
             # --- Phase 1: Grok Analysis + NewChar Generation ---
             yield json.dumps({'type': 'log', 'message': 'Phase 1: Analyzing Story & Character Setup...', 'level': 'info'}) + '\n'
-            
+
             grok_plan = None
             newchar_img = None
-            turnaround_images = {}
 
             newchar_prompt = f"{design_prompt}, Studio lighting, 3D render style, white background."
 
@@ -531,66 +530,109 @@ def generate_storyboard():
             # --- Fallback if Grok failed ---
             if not grok_plan or 'panels' not in grok_plan:
                 if not grok_plan:
-                    grok_plan = {'story_text': '', 'body_types_needed': ['half_body'], 'panels': []}
-            
-            body_types_needed = grok_plan.get('body_types_needed', ['half_body']) if grok_plan else ['half_body']
+                    grok_plan = {'story_text': '', 'panels': []}
+
             final_panels_plan = grok_plan.get('panels', []) if grok_plan else []
             story_text = grok_plan.get('story_text', '') if grok_plan else ''
-            
-            if not body_types_needed:
-                body_types_needed = ['half_body']
 
-            # --- Phase 2: Generate Turnaround Sheets ---
-            yield json.dumps({'type': 'log', 'message': f'Phase 2: Generating {len(body_types_needed)} turnaround sheet(s): {body_types_needed}', 'level': 'info'}) + '\n'
-            
+            # --- Phase 2: sibeh (Side+Back) + Story Composite (PARALLEL!) ---
+            yield json.dumps({'type': 'log', 'message': 'Phase 2: Generating sibeh & Story composite...', 'level': 'info'}) + '\n'
+
             elements_str = ', '.join(design_elements) if design_elements else 'accessories'
-            source_img = newchar_img if newchar_img else base_image_b64
-            
+
+            # Check if we need sibeh (any panel needs side or back view)
+            needs_sibeh = any(
+                panel.get('facing') in ['side', 'back']
+                for panel in final_panels_plan
+            ) if grok_plan else False
+
+            sibeh_img = None
+            story_image = None
+            story_done = False
+
             with ThreadPoolExecutor(max_workers=2) as executor:
-                turnaround_futures = {}
-                
-                for body_type in body_types_needed:
-                    task_key = f'turnaround_{body_type}'
-                    yield task_start(task_key, f'Turnaround ({body_type})', 'gemini-3-pro')
-                    
-                    turnaround_prompt = f"Character turnaround sheet: same girl with {elements_str} shown from 3 angles arranged left to right - front view, side view, back view. {body_type.replace('_', ' ')} framing. White background, consistent lighting, same pose, same outfit."
-                    
-                    f = executor.submit(generate_single_image_with_gemini, turnaround_prompt, source_img, None, "16:9", "2K")
-                    turnaround_futures[f] = body_type
-                
-                # Wait for turnarounds
-                processed_turnarounds = set()
-                while not all(f.done() for f in turnaround_futures):
-                    for f, body_type in turnaround_futures.items():
-                        if f.done() and body_type not in processed_turnarounds:
-                            processed_turnarounds.add(body_type)
-                            task_key = f'turnaround_{body_type}'
+                # sibeh (if needed) - uses newchar_img as reference
+                future_sibeh = None
+                if needs_sibeh:
+                    yield json.dumps({'type': 'log', 'message': 'Generating sibeh (Side+Back)...', 'level': 'info'}) + '\n'
+                    yield task_start('sibeh', 'Ref (Side+Back)', 'gemini-3-pro')
+
+                    sibeh_prompt = f"{design_prompt}. create a side by side photo of a side view and back view short from this character."
+                    future_sibeh = executor.submit(
+                        generate_single_image_with_gemini,
+                        sibeh_prompt,
+                        newchar_img,
+                        None,
+                        "16:9",
+                        "2K"
+                    )
+
+                # === STORY starts IMMEDIATELY - no sibeh wait! ===
+                yield task_start('composite_story', 'Composite (Story)', 'gemini-3-pro')
+
+                # Build story prompt
+                story_scenes = ""
+                for i, sb in enumerate(story_blocks[:panel_count]):
+                    story_scenes += f"{i+1}. {sb['icon']} {sb['story']}\n"
+
+                story_prompt = f"Generate a {panel_count}-panel photorealistic Lunar New Year scene layout showing a girl's celebration. Keep the same girl with {elements_str} consistent across all panels.\nPanels:\n{story_scenes}\nWarm festive lighting. Each panel tells part of the story."
+
+                # Story uses only NewChar as reference
+                future_story = executor.submit(
+                    generate_single_image_with_gemini,
+                    story_prompt,
+                    None,
+                    {'newchar': newchar_img},
+                    "16:9",
+                    "2K"
+                )
+
+                # Wait for sibeh to complete (if running) while Story runs in parallel
+                if future_sibeh:
+                    while not future_sibeh.done():
+                        # Check if Story finished first
+                        if future_story.done() and not story_done:
+                            story_done = True
                             try:
-                                img = f.result()
-                                turnaround_images[body_type] = img
-                                task_complete(task_key)
-                                yield json.dumps({'type': 'image_result', 'view': f'turnaround_{body_type}', 'image': img}) + '\n'
+                                story_image = future_story.result()
+                                task_complete('composite_story')
+                                yield json.dumps({'type': 'image_result', 'view': 'story', 'image': story_image}) + '\n'
                             except Exception as e:
-                                task_failed(task_key)
-                                print(f"Turnaround {body_type} failed: {e}")
-                    yield yield_status()
-                    time.sleep(1.5)
-                
-                # Final collection
-                for f, body_type in turnaround_futures.items():
-                    if body_type not in turnaround_images:
-                        try:
-                            img = f.result()
-                            turnaround_images[body_type] = img
-                            task_complete(f'turnaround_{body_type}')
-                        except:
-                            task_failed(f'turnaround_{body_type}')
-                
+                                task_failed('composite_story')
+                                print(f"Story composite failed: {e}")
+                        yield yield_status()
+                        time.sleep(1.5)
+
+                    # sibeh complete
+                    try:
+                        sibeh_img = future_sibeh.result()
+                        if sibeh_img:
+                            task_complete('sibeh')
+                            yield json.dumps({'type': 'image_result', 'view': 'sibeh', 'image': sibeh_img}) + '\n'
+                        else:
+                            task_failed('sibeh')
+                    except Exception as e:
+                        task_failed('sibeh')
+                        print(f"sibeh generation failed: {e}")
+
+                # Wait for Story if not done yet
+                if not story_done:
+                    while not future_story.done():
+                        yield yield_status()
+                        time.sleep(1.5)
+                    try:
+                        story_image = future_story.result()
+                        task_complete('composite_story')
+                        yield json.dumps({'type': 'image_result', 'view': 'story', 'image': story_image}) + '\n'
+                    except Exception as e:
+                        task_failed('composite_story')
+                        print(f"Story composite failed: {e}")
+
                 yield yield_status()
 
             # Create session for Generate Again functionality
             session_cache.create_session(
-                reference_images=[newchar_img] + list(turnaround_images.values()),
+                reference_images=[newchar_img] + ([sibeh_img] if sibeh_img else []),
                 design_prompt=design_prompt,
                 keywords=keywords,
                 panel_count=panel_count,
@@ -599,94 +641,60 @@ def generate_storyboard():
             )
             session_cache.update_session_metadata(session_id, {
                 'newchar_image': newchar_img,
-                'turnaround_images': turnaround_images,
+                'sibeh_img': sibeh_img if needs_sibeh else None,
                 'panel_plans': final_panels_plan,
                 'template': template,
                 'design_elements': design_elements,
-                'story_blocks': story_blocks
+                'story_blocks': story_blocks,
+                'needs_sibeh': needs_sibeh
             })
 
-            # --- Phase 3: Dual Composite (Controlled + Story) ---
-            yield json.dumps({'type': 'log', 'message': 'Phase 3: Composing Final Storyboards (2 versions)...', 'level': 'info'}) + '\n'
-            
-            aspect_ratio = "16:9"
-            elements_str = ', '.join(design_elements) if design_elements else 'festive accessories'
-            
-            # Build reference images dict from turnaround sheets
-            reference_images = {'newchar': newchar_img}
-            reference_images.update(turnaround_images)
-            
-            # --- Prompt A: Controlled (with body_type, facing hints) ---
+            # --- Phase 3: Controlled Composite (waits for sibeh) ---
+            yield json.dumps({'type': 'log', 'message': 'Phase 3: Composing Controlled Storyboard...', 'level': 'info'}) + '\n'
+
+            # Build Controlled prompt
             controlled_scenes = ""
             for i, panel_plan in enumerate(final_panels_plan):
                 body_type = panel_plan.get('body_type', 'half_body')
                 facing = panel_plan.get('facing', 'front')
                 scene = panel_plan.get('scene', story_blocks[i]['story'] if i < len(story_blocks) else 'A festive scene.')
                 controlled_scenes += f"Panel {i+1}: {scene} ({body_type.replace('_', ' ')}, {facing})\n"
-            
+
             controlled_prompt = f"Generate a {panel_count}-panel photorealistic Lunar New Year scene layout. Keep the same girl with {elements_str} consistent across all panels. Warm festive lighting. Scenes:\n{controlled_scenes}"
-            
-            # --- Prompt B: Story-driven (just the story, let Gemini decide) ---
-            story_scenes = ""
-            for i, sb in enumerate(story_blocks[:panel_count]):
-                story_scenes += f"{i+1}. {sb['icon']} {sb['story']}\n"
-            
-            story_prompt = f"Generate a {panel_count}-panel photorealistic Lunar New Year scene layout showing a girl's celebration. Keep the same girl with {elements_str} consistent across all panels.\nPanels:\n{story_scenes}\nWarm festive lighting. Each panel tells part of the story."
-            
-            # Start both tasks
+
+            # Build reference images for Controlled (newchar + sibeh if available)
+            controlled_refs = {'newchar': newchar_img}
+            if needs_sibeh and sibeh_img:
+                controlled_refs['sibeh'] = sibeh_img
+
+            # Start Controlled (after sibeh is done)
             yield task_start('composite_controlled', 'Composite (Controlled)', 'gemini-3-pro')
-            yield task_start('composite_story', 'Composite (Story)', 'gemini-3-pro')
-            
+
             controlled_image = None
-            story_image = None
-            controlled_done = False
-            story_done = False
-            
-            with ThreadPoolExecutor(max_workers=2) as executor:
-                future_controlled = executor.submit(generate_single_image_with_gemini, controlled_prompt, None, reference_images, aspect_ratio, "2K")
-                future_story = executor.submit(generate_single_image_with_gemini, story_prompt, None, reference_images, aspect_ratio, "2K")
-                
-                waited = 0
-                while not future_controlled.done() or not future_story.done():
-                    if future_controlled.done() and not controlled_done:
-                        controlled_done = True
-                        try:
-                            controlled_image = future_controlled.result()
-                            task_complete('composite_controlled')
-                            yield json.dumps({'type': 'image_result', 'view': 'controlled', 'image': controlled_image}) + '\n'
-                        except Exception as e:
-                            task_failed('composite_controlled')
-                            print(f"Controlled composite failed: {e}")
-                    
-                    if future_story.done() and not story_done:
-                        story_done = True
-                        try:
-                            story_image = future_story.result()
-                            task_complete('composite_story')
-                            yield json.dumps({'type': 'image_result', 'view': 'story', 'image': story_image}) + '\n'
-                        except Exception as e:
-                            task_failed('composite_story')
-                            print(f"Story composite failed: {e}")
-                    
+
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future_controlled = executor.submit(
+                    generate_single_image_with_gemini,
+                    controlled_prompt,
+                    None,
+                    controlled_refs,
+                    "16:9",
+                    "2K"
+                )
+
+                # Wait for Controlled
+                while not future_controlled.done():
                     yield yield_status()
-                    time.sleep(2)
-                    waited += 2
-                
-                # Final collection
-                if controlled_image is None:
-                    try:
-                        controlled_image = future_controlled.result()
-                        task_complete('composite_controlled')
-                    except Exception as e:
-                        task_failed('composite_controlled')
-                
-                if story_image is None:
-                    try:
-                        story_image = future_story.result()
-                        task_complete('composite_story')
-                    except Exception as e:
-                        task_failed('composite_story')
-                
+                    time.sleep(1.5)
+
+                try:
+                    controlled_image = future_controlled.result()
+                    task_complete('composite_controlled')
+                    yield json.dumps({'type': 'image_result', 'view': 'controlled', 'image': controlled_image}) + '\n'
+                except Exception as e:
+                    task_failed('composite_controlled')
+                    print(f"Controlled composite failed: {e}")
+
                 yield yield_status()
 
             # --- Final Result ---
@@ -695,16 +703,16 @@ def generate_storyboard():
                 'sessionId': session_id,
                 'storyboardControlled': controlled_image,
                 'storyboardStory': story_image,
+                'sibeh': sibeh_img if needs_sibeh else None,
                 'panelCount': panel_count,
                 'storyBlocks': story_blocks,
                 'storyText': story_text,
                 'controlledPrompt': controlled_prompt,
                 'storyPrompt': story_prompt,
                 'template': {'id': template['template_id'], 'name': template['name'], 'theme': template['theme']},
-                'grokAnalysis': grok_plan,
-                'turnaroundImages': turnaround_images
+                'grokAnalysis': grok_plan
             }
-            
+
             yield json.dumps({'type': 'result', 'data': result_data}) + '\n'
             yield json.dumps({'type': 'log', 'message': 'Generation Complete!', 'level': 'success'}) + '\n'
 
@@ -722,50 +730,51 @@ def generate_again():
     Regenerate storyboard using cached reference images.
     Supports mode: 'both', 'controlled', 'story'
     """
-    
+
     if not GEMINI_API_KEY:
         return jsonify({'error': 'GEMINI_API_KEY not configured'}), 500
-    
+
     try:
         data = request.json
         session_id = data.get('sessionId')
         mode = data.get('mode', 'both')
-        
+
         if not session_id:
             return jsonify({'error': 'No sessionId provided'}), 400
-        
+
         if mode not in ['both', 'controlled', 'story']:
             return jsonify({'error': 'Invalid mode. Use: both, controlled, story'}), 400
-        
+
         # Retrieve cached session
         session = session_cache.get_session(session_id)
         if session is None:
             return jsonify({'error': 'Session expired or not found. Please start over.'}), 404
-        
+
         # Get cached data
         metadata = session.get('metadata', {})
         newchar_img = metadata.get('newchar_image')
-        turnaround_images = metadata.get('turnaround_images', {})
+        sibeh_img = metadata.get('sibeh_img')
         panel_plans = metadata.get('panel_plans', [])
         design_elements = metadata.get('design_elements', [])
         story_blocks = metadata.get('story_blocks', [])
         panel_count = session.get('panel_count', len(story_blocks))
-        
+
         if not newchar_img:
             return jsonify({'error': 'Session missing character image. Please start over.'}), 400
-        
-        # Build reference images
-        reference_images = {'newchar': newchar_img}
-        reference_images.update(turnaround_images)
-        
+
         elements_str = ', '.join(design_elements) if design_elements else 'festive accessories'
         aspect_ratio = "16:9"
-        
+
         results = {}
-        
+
         with ThreadPoolExecutor(max_workers=2) as executor:
             futures = {}
-            
+
+            # Build references for Controlled (newchar + sibeh if available)
+            controlled_refs = {'newchar': newchar_img}
+            if sibeh_img:
+                controlled_refs['sibeh'] = sibeh_img
+
             # Controlled prompt
             if mode in ['both', 'controlled']:
                 controlled_scenes = ""
@@ -774,19 +783,19 @@ def generate_again():
                     facing = panel_plan.get('facing', 'front')
                     scene = panel_plan.get('scene', story_blocks[i]['story'] if i < len(story_blocks) else 'A festive scene.')
                     controlled_scenes += f"Panel {i+1}: {scene} ({body_type.replace('_', ' ')}, {facing})\n"
-                
+
                 controlled_prompt = f"Make a {panel_count} panel Lunar New Year storyboard in warm, festive style. Keep child with {elements_str} consistent across all panels. Scenes:\n{controlled_scenes}"
-                futures['controlled'] = executor.submit(generate_single_image_with_gemini, controlled_prompt, None, reference_images, aspect_ratio, "2K")
-            
-            # Story prompt
+                futures['controlled'] = executor.submit(generate_single_image_with_gemini, controlled_prompt, None, controlled_refs, aspect_ratio, "2K")
+
+            # Story prompt (uses only newchar as reference)
             if mode in ['both', 'story']:
                 story_scenes = ""
                 for i, sb in enumerate(story_blocks[:panel_count]):
                     story_scenes += f"{i+1}. {sb['icon']} {sb['story']}\n"
-                
+
                 story_prompt = f"Create a {panel_count} panel Lunar New Year storyboard showing a girl's celebration. Keep child with {elements_str} consistent across all panels.\nPanels:\n{story_scenes}\nWarm, festive style. Each panel tells part of the story."
-                futures['story'] = executor.submit(generate_single_image_with_gemini, story_prompt, None, reference_images, aspect_ratio, "2K")
-            
+                futures['story'] = executor.submit(generate_single_image_with_gemini, story_prompt, None, {'newchar': newchar_img}, aspect_ratio, "2K")
+
             # Collect results
             for key, future in futures.items():
                 try:
@@ -794,7 +803,7 @@ def generate_again():
                 except Exception as e:
                     print(f"Regenerate {key} failed: {e}")
                     results[key] = None
-        
+
         return jsonify({
             'success': True,
             'sessionId': session_id,
@@ -804,6 +813,6 @@ def generate_again():
             'panelCount': panel_count,
             'regenerated': True
         })
-        
+
     except Exception as e:
         return jsonify({'error': str(e), 'type': type(e).__name__}), 500

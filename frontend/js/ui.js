@@ -36,7 +36,7 @@ const lucideIconMap = {
     'temple': 'landmark',           // 🏯 Temple
     'gold_coins': 'coins',          // 🪙 Gold Coins
     'kumquat': 'tree-deciduous',    // 🌳 Kumquat Tree
-    'horse': 'horse',               // 🐴 Horse (zodiac)
+    'horse': 'chess-knight',        // 🐴 Horse (zodiac) - represented as chess knight
     'moon': 'moon',                 // 🌙 Moon
     'bamboo': 'leaf',               // 🎍 Bamboo
     'koi': 'fish',                  // 🐟 Koi Fish
