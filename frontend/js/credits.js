@@ -11,7 +11,9 @@ const FALLBACK_CREDIT_PACKS = [
 ];
 
 async function fetchCreditStatus() {
-    if (!userCredential) {
+    // Defensive check - userCredential is defined in main.js
+    if (typeof userCredential === 'undefined' || !userCredential) {
+        console.warn('Credits: userCredential not available, skipping fetch');
         return;
     }
 

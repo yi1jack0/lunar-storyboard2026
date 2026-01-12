@@ -151,18 +151,14 @@ async function generateStoryboard() {
     const generateBtn = document.getElementById('generateBtn');
     const summaryContainer = document.getElementById('logSummary');
 
-    // Check credits first
+    // Check credits locally for immediate UX feedback
     if (!hasCredits()) {
         showCreditModal();
         return;
     }
-    
-    // Try to use a credit
-    const creditUsed = await useCredit();
-    if (!creditUsed) {
-        // useCredit will show modal if insufficient
-        return;
-    }
+
+    // Note: Credit deduction is now handled by backend via @require_credits decorator
+    // Frontend just checks for UX, backend is source of truth
 
     if (generateBtn) {
         generateBtn.disabled = true;
@@ -202,6 +198,12 @@ async function generateStoryboard() {
             const text = await response.text();
             try {
                 const err = JSON.parse(text);
+                // Handle 402 Insufficient Credits from backend
+                if (response.status === 402 || err.code === 'INSUFFICIENT_CREDITS') {
+                    await fetchCreditStatus();  // Refresh to get accurate count
+                    showCreditModal();
+                    return;
+                }
                 throw new Error(err.error || `Server Error ${response.status}`);
             } catch (e) {
                 if (e.message && e.message !== 'Unexpected token') throw e;
@@ -271,8 +273,7 @@ async function generateStoryboard() {
     } catch (error) {
         log(`✖ ERROR: ${error.message}`, 'error');
         showError(error.message);
-        // Refund credit on error
-        refundCredit();
+        // Note: Refund is now handled by backend automatically on error
     } finally {
         if (generateBtn) {
             generateBtn.disabled = false;
@@ -280,6 +281,8 @@ async function generateStoryboard() {
             generateBtn.querySelector('.gen-label').textContent = 'Generate';
             generateBtn.querySelector('.gen-icon').textContent = '⚡';
         }
+        // Always refresh credits from server after generation attempt
+        await fetchCreditStatus();
     }
 }
 
@@ -418,17 +421,13 @@ async function regenerateStoryboard(mode = 'both') {
         return;
     }
 
-    // Check credits first
+    // Check credits locally for immediate UX feedback
     if (!hasCredits()) {
         showCreditModal();
         return;
     }
-    
-    // Use 0.5 credit for regeneration
-    const creditUsed = await usePartialCredit(0.5);
-    if (!creditUsed) {
-        return;
-    }
+
+    // Note: Credit deduction (0.5) is now handled by backend via @require_credits decorator
 
     log(`Regenerating ${mode}... (0.5 credit)`, 'info');
 
@@ -442,11 +441,17 @@ async function regenerateStoryboard(mode = 'both') {
             body: JSON.stringify({ sessionId, mode })
         });
 
+        // Handle 402 Insufficient Credits from backend
+        if (response.status === 402) {
+            await fetchCreditStatus();
+            showCreditModal();
+            return;
+        }
+
         const data = await response.json();
 
         if (data.error) {
             log(`Regenerate error: ${data.error}`, 'error');
-            // Note: No refund for partial credits to keep accounting simple
             return;
         }
 
@@ -464,6 +469,9 @@ async function regenerateStoryboard(mode = 'both') {
         log(`Regenerated ${mode} successfully!`, 'success');
     } catch (e) {
         log(`Regenerate failed: ${e.message}`, 'error');
+    } finally {
+        // Always refresh credits from server after regeneration attempt
+        await fetchCreditStatus();
     }
 }
 

@@ -2,9 +2,10 @@
 Stripe Credit Pack Integration for Lunar Storyboard Generator
 Cost per generation: ~$0.40
 Pricing: 3-5x markup for profit
-Free tier: 2 credits every 3 days
+Free tier: 3 credits every 3 days
 
 Flask Blueprint for credit management and Stripe payments.
+Uses Firestore only (required for Cloud Run stateless containers).
 """
 
 import os
@@ -57,164 +58,221 @@ CREDIT_PACKS = {
 FREE_CREDITS = 3
 FREE_RESET_DAYS = 3
 
-# ============ IN-MEMORY STORE (for development/testing) ============
 
-# Simple in-memory store for development/testing
-# Structure: { user_id: { email, credits: {paid, free_remaining, free_reset_at}, ... } }
-_users_store = {}
-_purchases_store = []
+# ============ FIRESTORE USER STORE ============
 
-
-class InMemoryUserStore:
+class UserStore:
     """
-    In-memory user store for local development.
-    Data is lost when server restarts.
+    Firestore implementation of UserStore for production.
+    Cloud Run automatically has access to Firestore via default credentials.
+    No fallback to in-memory - Firestore is required.
     """
-    
-    @staticmethod
-    def get_user(user_id: str) -> dict | None:
-        return _users_store.get(user_id)
-    
-    @staticmethod
-    def create_user(user_id: str, email: str) -> dict:
+
+    _db = None
+
+    @classmethod
+    def _get_db(cls):
+        if cls._db is None:
+            try:
+                import firebase_admin
+                from firebase_admin import firestore
+
+                # Initialize Firebase (uses default credentials in Cloud Run)
+                if not firebase_admin._apps:
+                    firebase_admin.initialize_app()
+                    print("Firebase Admin initialized successfully")
+
+                cls._db = firestore.client()
+                print("Firestore client created successfully")
+            except Exception as e:
+                print(f"Firestore initialization error: {e}")
+                print(f"Error type: {type(e).__name__}")
+                raise RuntimeError(f"Firestore not configured: {e}. Check Firebase Admin SDK setup.")
+        return cls._db
+
+    @classmethod
+    def get_user(cls, user_id: str) -> dict | None:
+        db = cls._get_db()
+        doc = db.collection('users').document(user_id).get()
+        if doc.exists:
+            data = doc.to_dict()
+            data['id'] = user_id
+            # Convert Firestore timestamps to ISO strings
+            if 'created_at' in data and hasattr(data['created_at'], 'isoformat'):
+                data['created_at'] = data['created_at'].isoformat()
+            if 'credits' in data and 'free_reset_at' in data['credits']:
+                if hasattr(data['credits']['free_reset_at'], 'isoformat'):
+                    data['credits']['free_reset_at'] = data['credits']['free_reset_at'].isoformat()
+            return data
+        return None
+
+    @classmethod
+    def create_user(cls, user_id: str, email: str) -> dict:
+        db = cls._get_db()
+
         now = datetime.utcnow()
         user = {
-            'id': user_id,
             'email': email,
-            'created_at': now.isoformat(),
+            'created_at': now,
             'stripe_customer_id': None,
             'credits': {
                 'paid': 0,
                 'free_remaining': FREE_CREDITS,
-                'free_reset_at': (now + timedelta(days=FREE_RESET_DAYS)).isoformat()
+                'free_reset_at': now + timedelta(days=FREE_RESET_DAYS),
+                'partial_used': 0.0
             },
             'total_generations': 0
         }
-        _users_store[user_id] = user
+
+        db.collection('users').document(user_id).set(user)
+        user['id'] = user_id
+        # Return with ISO strings
+        user['created_at'] = now.isoformat()
+        user['credits']['free_reset_at'] = (now + timedelta(days=FREE_RESET_DAYS)).isoformat()
         return user
-    
-    @staticmethod
-    def update_user(user_id: str, updates: dict) -> dict | None:
-        if user_id not in _users_store:
+
+    @classmethod
+    def update_user(cls, user_id: str, updates: dict) -> dict | None:
+        db = cls._get_db()
+        user_ref = db.collection('users').document(user_id)
+
+        if not user_ref.get().exists:
             return None
-        _users_store[user_id].update(updates)
-        return _users_store[user_id]
-    
-    @staticmethod
-    def update_credits(user_id: str, paid: int = None, free_remaining: int = None, 
+
+        user_ref.update(updates)
+        return cls.get_user(user_id)
+
+    @classmethod
+    def update_credits(cls, user_id: str, paid: int = None, free_remaining: int = None,
                        free_reset_at: str = None, partial_used: float = None) -> dict | None:
-        if user_id not in _users_store:
+        db = cls._get_db()
+        user_ref = db.collection('users').document(user_id)
+
+        if not user_ref.get().exists:
             return None
+
+        updates = {}
         if paid is not None:
-            _users_store[user_id]['credits']['paid'] = paid
+            updates['credits.paid'] = paid
         if free_remaining is not None:
-            _users_store[user_id]['credits']['free_remaining'] = free_remaining
+            updates['credits.free_remaining'] = free_remaining
         if free_reset_at is not None:
-            _users_store[user_id]['credits']['free_reset_at'] = free_reset_at
+            updates['credits.free_reset_at'] = datetime.fromisoformat(free_reset_at)
         if partial_used is not None:
-            _users_store[user_id]['credits']['partial_used'] = partial_used
-        return _users_store[user_id]
-    
-    @staticmethod
-    def increment_generations(user_id: str) -> int:
-        if user_id not in _users_store:
+            updates['credits.partial_used'] = partial_used
+
+        if updates:
+            user_ref.update(updates)
+
+        return cls.get_user(user_id)
+
+    @classmethod
+    def increment_generations(cls, user_id: str) -> int:
+        from firebase_admin import firestore
+        db = cls._get_db()
+
+        user_ref = db.collection('users').document(user_id)
+        user_ref.update({
+            'total_generations': firestore.Increment(1)
+        })
+
+        user = user_ref.get().to_dict()
+        return user.get('total_generations', 0)
+
+    @classmethod
+    def decrement_generations(cls, user_id: str) -> int:
+        """Decrement generation count (used for refunds)."""
+        from firebase_admin import firestore
+        db = cls._get_db()
+
+        user_ref = db.collection('users').document(user_id)
+        user_doc = user_ref.get()
+
+        if not user_doc.exists:
             return 0
-        _users_store[user_id]['total_generations'] += 1
-        return _users_store[user_id]['total_generations']
-    
-    @staticmethod
-    def add_paid_credits(user_id: str, credits: int) -> int:
-        if user_id not in _users_store:
-            return 0
-        _users_store[user_id]['credits']['paid'] += credits
-        return _users_store[user_id]['credits']['paid']
-    
-    @staticmethod
-    def log_purchase(user_id: str, credits: int, amount: int, currency: str, 
-                     stripe_session_id: str) -> dict:
+
+        current = user_doc.to_dict().get('total_generations', 0)
+        if current > 0:
+            user_ref.update({
+                'total_generations': firestore.Increment(-1)
+            })
+            return current - 1
+        return 0
+
+    @classmethod
+    def add_paid_credits(cls, user_id: str, credits: int) -> int:
+        from firebase_admin import firestore
+        db = cls._get_db()
+
+        user_ref = db.collection('users').document(user_id)
+        user_ref.update({
+            'credits.paid': firestore.Increment(credits)
+        })
+
+        user = user_ref.get().to_dict()
+        return user['credits']['paid']
+
+    @classmethod
+    def log_purchase(cls, user_id: str, credits: int, amount: int,
+                     currency: str, stripe_session_id: str) -> dict:
+        db = cls._get_db()
+
         purchase = {
             'user_id': user_id,
             'credits': credits,
             'amount': amount,
             'currency': currency,
             'stripe_session_id': stripe_session_id,
-            'created_at': datetime.utcnow().isoformat()
+            'created_at': datetime.utcnow()
         }
-        _purchases_store.append(purchase)
+
+        db.collection('purchases').add(purchase)
         return purchase
-    
-    @staticmethod
-    def get_all_users() -> list:
+
+    @classmethod
+    def get_all_users(cls) -> list:
         """Get all users (for admin panel)"""
+        db = cls._get_db()
         users = []
-        for user_id, user_data in _users_store.items():
-            users.append({
-                'id': user_id,
-                'email': user_data.get('email', 'Unknown'),
-                'credits': user_data.get('credits', {}),
-                'total_generations': user_data.get('total_generations', 0)
-            })
+        for doc in db.collection('users').stream():
+            user_data = doc.to_dict()
+            user_data['id'] = doc.id
+            # Convert timestamps
+            if 'created_at' in user_data and hasattr(user_data['created_at'], 'isoformat'):
+                user_data['created_at'] = user_data['created_at'].isoformat()
+            if 'credits' in user_data and 'free_reset_at' in user_data['credits']:
+                if hasattr(user_data['credits']['free_reset_at'], 'isoformat'):
+                    user_data['credits']['free_reset_at'] = user_data['credits']['free_reset_at'].isoformat()
+            users.append(user_data)
         return users
-    
-    @staticmethod
-    def clear_all():
-        """Clear all data (for testing)"""
-        _users_store.clear()
-        _purchases_store.clear()
-
-
-# UserStore will be set to either InMemoryUserStore or FirestoreUserStore
-# based on environment (see bottom of file)
-UserStore = InMemoryUserStore  # Default, may be overwritten below
 
 
 # ============ HELPER FUNCTIONS ============
 
 def get_or_create_user(user_id: str, email: str) -> dict:
     """Get existing user or create new one with free credits."""
-    store = _get_user_store()
-    try:
-        user = store.get_user(user_id)
-    except Exception as e:
-        print(f"Firestore get_user failed: {e}, falling back to in-memory")
-        _firestore_state['failed'] = True
-        store = InMemoryUserStore
-        user = store.get_user(user_id)
-
+    user = UserStore.get_user(user_id)
     if user is None:
-        try:
-            user = store.create_user(user_id, email)
-        except Exception as e:
-            print(f"Firestore create_user failed: {e}, falling back to in-memory")
-            _firestore_state['failed'] = True
-            store = InMemoryUserStore
-            user = store.create_user(user_id, email)
+        user = UserStore.create_user(user_id, email)
     return user
 
 
 def check_free_credits_reset(user_id: str) -> dict:
     """Check and reset free credits if 3 days have passed."""
-    store = _get_user_store()
-    try:
-        user = store.get_user(user_id)
-    except Exception as e:
-        print(f"Firestore get_user failed in check_free_credits_reset: {e}")
-        _firestore_state['failed'] = True
-        store = InMemoryUserStore
-        user = store.get_user(user_id)
+    user = UserStore.get_user(user_id)
 
     if not user:
         return {'free_remaining': 0, 'free_reset_at': None}
-    
+
     now = datetime.utcnow()
     reset_at_str = user['credits'].get('free_reset_at')
-    
+
     if reset_at_str:
         reset_at = datetime.fromisoformat(reset_at_str)
         if now >= reset_at:
             # Reset free credits
             new_reset_at = now + timedelta(days=FREE_RESET_DAYS)
-            store.update_credits(
+            UserStore.update_credits(
                 user_id,
                 free_remaining=FREE_CREDITS,
                 free_reset_at=new_reset_at.isoformat()
@@ -223,7 +281,7 @@ def check_free_credits_reset(user_id: str) -> dict:
                 'free_remaining': FREE_CREDITS,
                 'free_reset_at': new_reset_at.isoformat()
             }
-    
+
     return {
         'free_remaining': user['credits']['free_remaining'],
         'free_reset_at': reset_at_str
@@ -233,8 +291,8 @@ def check_free_credits_reset(user_id: str) -> dict:
 def verify_google_token(token: str) -> dict:
     """Verify Google OAuth token and return user info."""
     idinfo = id_token.verify_oauth2_token(
-        token, 
-        google_requests.Request(), 
+        token,
+        google_requests.Request(),
         GOOGLE_CLIENT_ID
     )
     return {
@@ -244,7 +302,71 @@ def verify_google_token(token: str) -> dict:
     }
 
 
-# ============ AUTHENTICATION DECORATOR ============
+# ============ INTERNAL CREDIT FUNCTIONS ============
+
+def deduct_credit_internal(user_id: str, amount: float = 1.0) -> dict:
+    """
+    Internal function to deduct credits. Uses free first, then paid.
+    Called by generation endpoints after @require_credits validates.
+    """
+    user = UserStore.get_user(user_id)
+
+    if not user:
+        raise ValueError('User not found')
+
+    # Handle partial credits (for regeneration)
+    if amount < 1:
+        partial_used = user['credits'].get('partial_used', 0.0)
+        new_partial = partial_used + amount
+        credits_to_deduct = int(new_partial)
+        remaining_partial = new_partial - credits_to_deduct
+        UserStore.update_credits(user_id, partial_used=remaining_partial)
+        if credits_to_deduct == 0:
+            return {'deducted': 0, 'partial_accumulated': remaining_partial}
+        amount = credits_to_deduct
+
+    # Deduct full credits (free first)
+    free_remaining = user['credits']['free_remaining']
+    paid_credits = user['credits']['paid']
+    new_free, new_paid = free_remaining, paid_credits
+
+    for _ in range(int(amount)):
+        if new_free > 0:
+            new_free -= 1
+        else:
+            new_paid -= 1
+
+    UserStore.update_credits(user_id, paid=new_paid, free_remaining=new_free)
+    UserStore.increment_generations(user_id)
+    return {'deducted': int(amount), 'credits_remaining': new_paid + new_free}
+
+
+def refund_credit_internal(user_id: str) -> dict:
+    """
+    Internal function to refund a credit on generation failure.
+    Called by generation endpoints when an error occurs after deduction.
+    """
+    user = UserStore.get_user(user_id)
+    if not user:
+        return {'error': 'User not found'}
+
+    free_remaining = user['credits']['free_remaining']
+    paid_credits = user['credits']['paid']
+
+    # Refund to free first (up to FREE_CREDITS), then paid
+    if free_remaining < FREE_CREDITS:
+        new_free = free_remaining + 1
+        new_paid = paid_credits
+    else:
+        new_free = free_remaining
+        new_paid = paid_credits + 1
+
+    UserStore.update_credits(user_id, paid=new_paid, free_remaining=new_free)
+    UserStore.decrement_generations(user_id)
+    return {'refunded': True, 'credits_remaining': new_paid + new_free}
+
+
+# ============ AUTHENTICATION DECORATORS ============
 
 def require_credits_auth(f):
     """Decorator to require authentication and set g.user"""
@@ -253,9 +375,9 @@ def require_credits_auth(f):
         auth_header = request.headers.get('Authorization')
         if not auth_header or not auth_header.startswith('Bearer '):
             return jsonify({'error': 'Unauthorized'}), 401
-        
+
         token = auth_header.split(' ')[1]
-        
+
         try:
             user_info = verify_google_token(token)
             g.user = user_info
@@ -263,9 +385,52 @@ def require_credits_auth(f):
             return jsonify({'error': f'Invalid token: {str(e)}'}), 401
         except Exception as e:
             return jsonify({'error': 'Authentication failed'}), 401
-        
+
         return f(*args, **kwargs)
     return decorated
+
+
+def require_credits(amount=1):
+    """
+    Decorator to require auth AND validate credits before generation.
+    Use this on generation endpoints instead of @require_auth.
+    Sets g.user and g.credit_amount for use in the endpoint.
+    """
+    def decorator(f):
+        @wraps(f)
+        def decorated(*args, **kwargs):
+            # Auth check
+            auth_header = request.headers.get('Authorization')
+            if not auth_header or not auth_header.startswith('Bearer '):
+                return jsonify({'error': 'Unauthorized'}), 401
+
+            token = auth_header.split(' ')[1]
+            try:
+                user_info = verify_google_token(token)
+                g.user = user_info
+            except ValueError as e:
+                return jsonify({'error': f'Invalid token: {str(e)}'}), 401
+            except Exception:
+                return jsonify({'error': 'Authentication failed'}), 401
+
+            # Get or create user, check free credit reset
+            user = get_or_create_user(g.user['id'], g.user['email'])
+            check_free_credits_reset(g.user['id'])
+
+            # Refresh user data after potential reset
+            user = UserStore.get_user(g.user['id'])
+            total = user['credits']['paid'] + user['credits']['free_remaining']
+
+            if total < amount:
+                return jsonify({
+                    'error': 'Insufficient credits',
+                    'code': 'INSUFFICIENT_CREDITS'
+                }), 402
+
+            g.credit_amount = amount
+            return f(*args, **kwargs)
+        return decorated
+    return decorator
 
 
 # ============ FLASK BLUEPRINT ============
@@ -286,10 +451,10 @@ def get_credit_status():
         print(f"User data: {user}")
         free_status = check_free_credits_reset(g.user['id'])
         print(f"Free status: {free_status}")
-        
+
         # Recalculate total available
         total_credits = user['credits']['paid'] + free_status['free_remaining']
-        
+
         return jsonify({
             'success': True,
             'credits': {
@@ -325,7 +490,7 @@ def get_credit_packs():
             'price_per_credit': pack['per_credit'],
             'badge': pack.get('badge')
         })
-    
+
     return jsonify({'packs': packs})
 
 
@@ -338,20 +503,19 @@ def create_checkout():
     """
     if not STRIPE_SECRET_KEY:
         return jsonify({'error': 'Stripe not configured'}), 500
-    
+
     data = request.get_json() or {}
     pack_id = data.get('packId')
-    
+
     if not pack_id or pack_id not in CREDIT_PACKS:
         return jsonify({'error': 'Invalid pack selected'}), 400
-    
+
     pack = CREDIT_PACKS[pack_id]
-    
+
     try:
         # Get or create user
         user = get_or_create_user(g.user['id'], g.user['email'])
         customer_id = user.get('stripe_customer_id')
-        store = _get_user_store()
 
         # Create Stripe customer if needed
         if not customer_id:
@@ -360,8 +524,8 @@ def create_checkout():
                 metadata={'userId': g.user['id']}
             )
             customer_id = customer.id
-            store.update_user(g.user['id'], {'stripe_customer_id': customer_id})
-        
+            UserStore.update_user(g.user['id'], {'stripe_customer_id': customer_id})
+
         # Create checkout session
         session = stripe.checkout.Session.create(
             customer=customer_id,
@@ -386,12 +550,12 @@ def create_checkout():
             success_url=f"{FRONTEND_URL}?purchase=success&credits={pack['credits']}",
             cancel_url=f"{FRONTEND_URL}?purchase=canceled"
         )
-        
+
         return jsonify({
             'sessionId': session.id,
             'url': session.url
         })
-        
+
     except stripe.error.StripeError as e:
         return jsonify({'error': f'Stripe error: {str(e)}'}), 500
     except Exception as e:
@@ -407,34 +571,33 @@ def use_credit():
     Uses free credits first, then paid.
     """
     try:
-        store = _get_user_store()
-        user = store.get_user(g.user['id'])
-        
+        user = UserStore.get_user(g.user['id'])
+
         if not user:
             return jsonify({'error': 'User not found'}), 404
-        
+
         # Check free credit reset first
         now = datetime.utcnow()
         reset_at_str = user['credits'].get('free_reset_at')
-        
+
         free_remaining = user['credits']['free_remaining']
         new_reset_at = reset_at_str
-        
+
         if reset_at_str:
             reset_at = datetime.fromisoformat(reset_at_str)
             if now >= reset_at:
                 free_remaining = FREE_CREDITS
                 new_reset_at = (now + timedelta(days=FREE_RESET_DAYS)).isoformat()
-        
+
         paid_credits = user['credits']['paid']
         total_credits = paid_credits + free_remaining
-        
+
         if total_credits < 1:
             return jsonify({
                 'error': 'Insufficient credits',
                 'code': 'INSUFFICIENT_CREDITS'
             }), 402
-        
+
         # Deduct: use free credits first, then paid
         used_free_credit = False
         if free_remaining > 0:
@@ -444,22 +607,22 @@ def use_credit():
         else:
             new_free = free_remaining
             new_paid = paid_credits - 1
-        
+
         # Update user credits
-        store.update_credits(
+        UserStore.update_credits(
             g.user['id'],
             paid=new_paid,
             free_remaining=new_free,
             free_reset_at=new_reset_at
         )
-        store.increment_generations(g.user['id'])
-        
+        UserStore.increment_generations(g.user['id'])
+
         return jsonify({
             'success': True,
             'credits_remaining': new_paid + new_free,
             'used_free_credit': used_free_credit
         })
-        
+
     except Exception as e:
         return jsonify({'error': f'Failed to use credit: {str(e)}'}), 500
 
@@ -479,64 +642,62 @@ def use_partial_credit():
         if amount <= 0 or amount > 1:
             return jsonify({'error': 'Amount must be between 0 and 1'}), 400
 
-        store = _get_user_store()
-        user = store.get_user(g.user['id'])
-        
+        user = UserStore.get_user(g.user['id'])
+
         if not user:
             return jsonify({'error': 'User not found'}), 404
-        
+
         # Get current partial credit accumulator
         partial_used = user['credits'].get('partial_used', 0.0)
-        
+
         # Check free credit reset first
         now = datetime.utcnow()
         reset_at_str = user['credits'].get('free_reset_at')
-        
+
         free_remaining = user['credits']['free_remaining']
         new_reset_at = reset_at_str
-        
+
         if reset_at_str:
             reset_at = datetime.fromisoformat(reset_at_str)
             if now >= reset_at:
                 free_remaining = FREE_CREDITS
                 new_reset_at = (now + timedelta(days=FREE_RESET_DAYS)).isoformat()
-        
+
         paid_credits = user['credits']['paid']
         total_credits = paid_credits + free_remaining
-        
+
         # Check if we have enough credits
-        # We need at least the partial amount OR enough to complete a full credit
         new_partial = partial_used + amount
-        credits_to_deduct = int(new_partial)  # How many full credits to deduct
-        remaining_partial = new_partial - credits_to_deduct  # Leftover partial
-        
+        credits_to_deduct = int(new_partial)
+        remaining_partial = new_partial - credits_to_deduct
+
         if credits_to_deduct > 0 and total_credits < credits_to_deduct:
             return jsonify({
                 'error': 'Insufficient credits',
                 'code': 'INSUFFICIENT_CREDITS'
             }), 402
-        
+
         # Deduct full credits if needed
         new_free = free_remaining
         new_paid = paid_credits
         used_free_credit = False
-        
+
         for _ in range(credits_to_deduct):
             if new_free > 0:
                 new_free -= 1
                 used_free_credit = True
             else:
                 new_paid -= 1
-        
+
         # Update user credits with new partial accumulator
-        store.update_credits(
+        UserStore.update_credits(
             g.user['id'],
             paid=new_paid,
             free_remaining=new_free,
             free_reset_at=new_reset_at,
             partial_used=remaining_partial
         )
-        
+
         return jsonify({
             'success': True,
             'amount_used': amount,
@@ -545,7 +706,7 @@ def use_partial_credit():
             'partial_accumulated': remaining_partial,
             'used_free_credit': used_free_credit
         })
-        
+
     except Exception as e:
         return jsonify({'error': f'Failed to use partial credit: {str(e)}'}), 500
 
@@ -559,8 +720,7 @@ def refund_credit():
     Call this if generation fails after /credits/use was called.
     """
     try:
-        store = _get_user_store()
-        user = store.get_user(g.user['id'])
+        user = UserStore.get_user(g.user['id'])
 
         if not user:
             return jsonify({'error': 'User not found'}), 404
@@ -576,22 +736,22 @@ def refund_credit():
             new_free = free_remaining
             new_paid = paid_credits + 1
 
-        store.update_credits(
+        UserStore.update_credits(
             g.user['id'],
             paid=new_paid,
             free_remaining=new_free
         )
 
-        # Decrement generation count
+        # Decrement generation count using store method
         if user['total_generations'] > 0:
-            _users_store[g.user['id']]['total_generations'] -= 1
-        
+            UserStore.decrement_generations(g.user['id'])
+
         return jsonify({
             'success': True,
             'credits_remaining': new_paid + new_free,
             'message': 'Credit refunded due to generation failure'
         })
-        
+
     except Exception as e:
         return jsonify({'error': f'Failed to refund credit: {str(e)}'}), 500
 
@@ -604,10 +764,10 @@ def stripe_webhook():
     """
     if not STRIPE_WEBHOOK_SECRET:
         return jsonify({'error': 'Webhook not configured'}), 500
-    
+
     payload = request.get_data()
     sig_header = request.headers.get('Stripe-Signature')
-    
+
     try:
         event = stripe.Webhook.construct_event(
             payload, sig_header, STRIPE_WEBHOOK_SECRET
@@ -616,41 +776,40 @@ def stripe_webhook():
         return jsonify({'error': 'Invalid payload'}), 400
     except stripe.error.SignatureVerificationError:
         return jsonify({'error': 'Invalid signature'}), 400
-    
+
     # Handle the event
     if event['type'] == 'checkout.session.completed':
         session = event['data']['object']
-        
+
         user_id = session['metadata'].get('userId')
         credits = int(session['metadata'].get('credits', 0))
-        
+
         if user_id and credits:
             # Add credits to user
-            store = _get_user_store()
-            store.add_paid_credits(user_id, credits)
+            UserStore.add_paid_credits(user_id, credits)
 
             # Log the purchase
-            store.log_purchase(
+            UserStore.log_purchase(
                 user_id=user_id,
                 credits=credits,
                 amount=session.get('amount_total', 0),
                 currency=session.get('currency', 'usd'),
                 stripe_session_id=session['id']
             )
-            
+
             print(f"Added {credits} credits to user {user_id}")
-    
+
     elif event['type'] == 'payment_intent.payment_failed':
         payment_intent = event['data']['object']
         print(f"Payment failed: {payment_intent['id']}")
-    
+
     return jsonify({'received': True})
 
 
 # ============ ADMIN/DEBUG ENDPOINTS ============
 # Protected by simple secret key for admin access
 
-ADMIN_SECRET = 'qianqian2026'  # Simple secret for admin panel
+ADMIN_SECRET = os.environ.get('ADMIN_SECRET', 'qianqian2026')
 
 def check_admin_secret():
     """Check if request has valid admin secret"""
@@ -664,8 +823,7 @@ def debug_get_user(user_id):
     if not check_admin_secret():
         return jsonify({'error': 'Not available'}), 404
 
-    store = _get_user_store()
-    user = store.get_user(user_id)
+    user = UserStore.get_user(user_id)
     if not user:
         return jsonify({'error': 'User not found'}), 404
     return jsonify(user)
@@ -684,12 +842,11 @@ def debug_add_credits():
     if not user_id:
         return jsonify({'error': 'userId required'}), 400
 
-    store = _get_user_store()
-    user = store.get_user(user_id)
+    user = UserStore.get_user(user_id)
     if not user:
         return jsonify({'error': 'User not found'}), 404
 
-    store.add_paid_credits(user_id, credits)
+    UserStore.add_paid_credits(user_id, credits)
     return jsonify({'success': True, 'added': credits})
 
 
@@ -699,8 +856,7 @@ def debug_list_users():
     if not check_admin_secret():
         return jsonify({'error': 'Not available'}), 404
 
-    store = _get_user_store()
-    users = store.get_all_users()
+    users = UserStore.get_all_users()
     return jsonify({'users': users})
 
 
@@ -720,230 +876,10 @@ def debug_create_user():
     import hashlib
     user_id = hashlib.md5(email.encode()).hexdigest()[:16]
 
-    store = _get_user_store()
     # Check if user already exists
-    existing = store.get_user(user_id)
+    existing = UserStore.get_user(user_id)
     if existing:
         return jsonify({'error': 'User already exists', 'user': existing}), 409
 
-    user = store.create_user(user_id, email)
+    user = UserStore.create_user(user_id, email)
     return jsonify({'success': True, 'user': user})
-
-
-# ============ FIRESTORE IMPLEMENTATION (Production) ============
-
-class FirestoreUserStore:
-    """
-    Firestore implementation of UserStore for production.
-    Cloud Run automatically has access to Firestore via default credentials.
-    """
-    
-    _db = None
-    _initialized = False
-    
-    @classmethod
-    def _get_db(cls):
-        if cls._db is None:
-            try:
-                import firebase_admin
-                from firebase_admin import firestore, credentials
-
-                # Initialize Firebase (uses default credentials in Cloud Run)
-                if not firebase_admin._apps:
-                    # Use application default credentials
-                    firebase_admin.initialize_app()
-                    print("Firebase Admin initialized successfully")
-
-                cls._db = firestore.client()
-                print("Firestore client created successfully")
-            except Exception as e:
-                print(f"Firestore initialization error: {e}")
-                print(f"Error type: {type(e).__name__}")
-                print("Falling back to in-memory storage for this request")
-                cls._db = None
-                _firestore_state['failed'] = True
-                raise  # Re-raise so caller knows to use fallback
-        return cls._db
-    
-    @classmethod
-    def get_user(cls, user_id: str) -> dict | None:
-        db = cls._get_db()
-        doc = db.collection('users').document(user_id).get()
-        if doc.exists:
-            data = doc.to_dict()
-            data['id'] = user_id
-            # Convert Firestore timestamps to ISO strings
-            if 'created_at' in data and hasattr(data['created_at'], 'isoformat'):
-                data['created_at'] = data['created_at'].isoformat()
-            if 'credits' in data and 'free_reset_at' in data['credits']:
-                if hasattr(data['credits']['free_reset_at'], 'isoformat'):
-                    data['credits']['free_reset_at'] = data['credits']['free_reset_at'].isoformat()
-            return data
-        return None
-    
-    @classmethod
-    def create_user(cls, user_id: str, email: str) -> dict:
-        db = cls._get_db()
-        
-        now = datetime.utcnow()
-        user = {
-            'email': email,
-            'created_at': now,
-            'stripe_customer_id': None,
-            'credits': {
-                'paid': 0,
-                'free_remaining': FREE_CREDITS,
-                'free_reset_at': now + timedelta(days=FREE_RESET_DAYS)
-            },
-            'total_generations': 0
-        }
-        
-        db.collection('users').document(user_id).set(user)
-        user['id'] = user_id
-        # Return with ISO strings
-        user['created_at'] = now.isoformat()
-        user['credits']['free_reset_at'] = user['credits']['free_reset_at'].isoformat()
-        return user
-    
-    @classmethod
-    def update_user(cls, user_id: str, updates: dict) -> dict | None:
-        db = cls._get_db()
-        user_ref = db.collection('users').document(user_id)
-        
-        if not user_ref.get().exists:
-            return None
-        
-        user_ref.update(updates)
-        return cls.get_user(user_id)
-    
-    @classmethod
-    def update_credits(cls, user_id: str, paid: int = None, free_remaining: int = None,
-                       free_reset_at: str = None, partial_used: float = None) -> dict | None:
-        db = cls._get_db()
-        user_ref = db.collection('users').document(user_id)
-        
-        if not user_ref.get().exists:
-            return None
-        
-        updates = {}
-        if paid is not None:
-            updates['credits.paid'] = paid
-        if free_remaining is not None:
-            updates['credits.free_remaining'] = free_remaining
-        if free_reset_at is not None:
-            updates['credits.free_reset_at'] = datetime.fromisoformat(free_reset_at)
-        if partial_used is not None:
-            updates['credits.partial_used'] = partial_used
-        
-        if updates:
-            user_ref.update(updates)
-        
-        return cls.get_user(user_id)
-    
-    @classmethod
-    def increment_generations(cls, user_id: str) -> int:
-        from firebase_admin import firestore
-        db = cls._get_db()
-        
-        user_ref = db.collection('users').document(user_id)
-        user_ref.update({
-            'total_generations': firestore.Increment(1)
-        })
-        
-        user = user_ref.get().to_dict()
-        return user.get('total_generations', 0)
-    
-    @classmethod
-    def add_paid_credits(cls, user_id: str, credits: int) -> int:
-        from firebase_admin import firestore
-        db = cls._get_db()
-        
-        user_ref = db.collection('users').document(user_id)
-        user_ref.update({
-            'credits.paid': firestore.Increment(credits)
-        })
-        
-        user = user_ref.get().to_dict()
-        return user['credits']['paid']
-    
-    @classmethod
-    def log_purchase(cls, user_id: str, credits: int, amount: int,
-                     currency: str, stripe_session_id: str) -> dict:
-        db = cls._get_db()
-        
-        purchase = {
-            'user_id': user_id,
-            'credits': credits,
-            'amount': amount,
-            'currency': currency,
-            'stripe_session_id': stripe_session_id,
-            'created_at': datetime.utcnow()
-        }
-        
-        db.collection('purchases').add(purchase)
-        return purchase
-    
-    @classmethod
-    def get_all_users(cls) -> list:
-        """Get all users (for admin panel)"""
-        db = cls._get_db()
-        users = []
-        for doc in db.collection('users').stream():
-            user_data = doc.to_dict()
-            user_data['id'] = doc.id
-            # Convert timestamps
-            if 'created_at' in user_data and hasattr(user_data['created_at'], 'isoformat'):
-                user_data['created_at'] = user_data['created_at'].isoformat()
-            if 'credits' in user_data and 'free_reset_at' in user_data['credits']:
-                if hasattr(user_data['credits']['free_reset_at'], 'isoformat'):
-                    user_data['credits']['free_reset_at'] = user_data['credits']['free_reset_at'].isoformat()
-            users.append(user_data)
-        return users
-    
-    @classmethod
-    def clear_all(cls):
-        """Clear all data (for testing only - be careful!)"""
-        pass  # Not implemented for safety
-
-
-# ============ AUTO-SELECT STORE BASED ON ENVIRONMENT ============
-# Use Firestore in production (Cloud Run), in-memory for local development
-
-def _is_cloud_run():
-    """Check if running on Cloud Run - more robust detection"""
-    k_service = os.environ.get('K_SERVICE')
-    flask_env = os.environ.get('FLASK_ENV')
-    cloud_run_env = os.environ.get('CLOUD_RUN')
-    region = os.environ.get('CLOUD_RUN_REGION')
-    print(f"Environment check: K_SERVICE={k_service}, FLASK_ENV={flask_env}, CLOUD_RUN={cloud_run_env}, REGION={region}")
-    return k_service is not None or flask_env == 'production' or cloud_run_env is not None
-
-# Track if Firestore failed - use a dict for module-level mutability
-_firestore_state = {'failed': False, 'tried': False}
-
-def _get_user_store():
-    """Get the appropriate user store, with runtime fallback to in-memory if Firestore fails"""
-    global UserStore
-    if _firestore_state['failed']:
-        return InMemoryUserStore
-    return UserStore
-
-# Initial store selection at module load time
-if _is_cloud_run() and not _firestore_state['tried']:
-    try:
-        print("Attempting to use Firestore for persistent storage...")
-        # Test Firestore connection
-        UserStore = FirestoreUserStore
-        # Quick test to verify connection works
-        test_db = FirestoreUserStore._get_db()
-        print("Firestore connection successful")
-        _firestore_state['tried'] = True
-    except Exception as e:
-        print(f"Firestore initialization failed: {e}")
-        print("Falling back to in-memory storage")
-        _firestore_state['failed'] = True
-        _firestore_state['tried'] = True
-        UserStore = InMemoryUserStore
-else:
-    print("Using in-memory storage (development mode)")
-    # UserStore already set to InMemoryUserStore above

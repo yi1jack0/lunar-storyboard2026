@@ -18,6 +18,7 @@ import session_cache
 from services.grok_service import analyze_story_with_grok
 from services.gemini_service import generate_single_image_with_gemini, load_base_character_image
 from services.storyboard import get_design_elements_for_keywords, get_story_blocks_for_keywords
+from stripe_credits import require_credits, deduct_credit_internal, refund_credit_internal
 
 generation_bp = Blueprint('generation', __name__)
 
@@ -375,7 +376,7 @@ Return ONLY a JSON object with this structure (no markdown):
 
 
 @generation_bp.route('/generate-storyboard', methods=['POST'])
-@require_auth
+@require_credits(amount=1)
 def generate_storyboard():
     """
     Generate a complete storyboard with streaming logs.
@@ -398,7 +399,12 @@ def generate_storyboard():
     except Exception as e:
         return jsonify({'error': 'Invalid JSON'}), 400
 
+    # Capture user info for credit operations inside stream
+    user_id = g.user['id']
+    credit_amount = g.credit_amount
+
     def generate_stream():
+        credit_deducted = False
         try:
             # --- Validation ---
             if not keywords:
@@ -413,6 +419,11 @@ def generate_storyboard():
             if panel_count < 2 or panel_count > 6:
                 yield json.dumps({'type': 'error', 'message': 'Frame count must be between 2 and 6'}) + '\n'
                 return
+
+            # --- Deduct credit now that validation passed ---
+            deduct_credit_internal(user_id, credit_amount)
+            credit_deducted = True
+            yield json.dumps({'type': 'log', 'message': 'Credit deducted', 'level': 'info'}) + '\n'
 
             # --- Setup ---
             session_id = session_cache.generate_session_id()
@@ -718,23 +729,34 @@ def generate_storyboard():
 
         except Exception as e:
             print(f"Stream Error: {e}")
+            # Refund credit if it was deducted before the error
+            if credit_deducted:
+                try:
+                    refund_credit_internal(user_id)
+                    yield json.dumps({'type': 'log', 'message': 'Credit refunded due to error', 'level': 'info'}) + '\n'
+                except Exception as refund_error:
+                    print(f"Refund Error: {refund_error}")
             yield json.dumps({'type': 'error', 'message': str(e)}) + '\n'
 
     return Response(stream_with_context(generate_stream()), mimetype='application/x-ndjson')
 
 
 @generation_bp.route('/generate-again', methods=['POST'])
-@require_auth
+@require_credits(amount=0.5)
 def generate_again():
     """
     Regenerate storyboard using cached reference images.
     Supports mode: 'both', 'controlled', 'story'
+    Costs 0.5 credits (accumulates - 2 regenerations = 1 credit)
     """
 
     if not GEMINI_API_KEY:
         return jsonify({'error': 'GEMINI_API_KEY not configured'}), 500
 
     try:
+        # Deduct credit at start of regeneration
+        deduct_credit_internal(g.user['id'], g.credit_amount)
+
         data = request.json
         session_id = data.get('sessionId')
         mode = data.get('mode', 'both')
